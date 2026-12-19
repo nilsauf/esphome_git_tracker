@@ -1,30 +1,54 @@
-# Git-Commit eines ESPHome-Pakets
+# ESPHome Package Commit
 
-Der Textsensor `package_commit` meldet beim Start den vollständigen Git-Hash des Paket-Repositorys, den ESPHome bei der Codegenerierung aus dem lokalen Checkout gelesen hat. Das Gerät fragt keinen Git-Server ab.
+Which version of your Git package is running on your device? The `package_commit` text sensor shows the full commit hash of the package repository in Home Assistant. ESPHome reads the hash from its local checkout when it generates the firmware. The device publishes the value at startup and needs no access to the Git server.
 
-## Komponente über Git laden
+For `github://user/heating/common.yaml@main`, look for **user⁄heating Git-Commit** under **Diagnostics** on the device page. The hash identifies a commit in the entire repository. It can change even when `common.yaml` stays the same.
 
-Lege den Ordner `components/package_commit` mit seinen drei Dateien direkt im Stammverzeichnis deines Git-Repositorys ab. Wenn du das optionale Paket nutzen möchtest, lege `sensor.yaml` daneben auf der obersten Ebene ab. Ersetze in den Beispielen `user/esphome-package-commit` durch dein Komponenten-Repository und `user/repo` durch das Repository mit deiner `common.yaml`. Die Namen sind Platzhalter.
+## Quick start with the Home Assistant add-on
 
-### Variante mit Sensor in der Geräte-YAML
+You need a working device YAML file with the ESPHome API enabled and a package hosted in Git. The examples below are snippets for that file.
+
+1. Extract the ZIP. Copy the [components/package_commit](components/package_commit) directory and all three files into `/config/esphome/components/package_commit/`. This example assumes that your device YAML file is directly under `/config/esphome/`.
+2. Open your device YAML file in ESPHome Device Builder. If you already use a Git package, keep its existing entry. Otherwise, replace `user/heating/common.yaml@main` with your package source.
+3. Add the entries below. For sections that already exist, merge in the missing entries so each top-level YAML key appears only once.
 
 ```yaml
 packages:
-  common: github://user/repo/common.yaml@main
+  common: github://user/heating/common.yaml@main
 
 external_components:
-  - source: github://user/esphome-package-commit@main
+  - source:
+      type: local
+      path: components
     components: [package_commit]
 
 text_sensor:
   - platform: package_commit
 ```
 
-### Variante mit Sensor als Git-Paket
+Compile and install the firmware. Search the build log for `Package Commit`. After the device restarts, compare the ID in the log with the sensor value in Home Assistant. The configuration above displays the full hash in both places.
+
+## Load the component directly from Git
+
+If you host this repository on a Git server, you can skip the local copy. Replace `user/esphome-package-commit` with your component repository. Its root must contain `components/package_commit/`. To use the package option, include [sensor.yaml](sensor.yaml) at the root as well.
+
+### Configure the sensor yourself
+
+Replace only the `external_components` section in the quick start. You can then customize the entry under `text_sensor`.
+
+```yaml
+external_components:
+  - source: github://user/esphome-package-commit@main
+    components: [package_commit]
+```
+
+### Use the default settings
+
+This example loads the sensor as a package. Omit the separate `text_sensor` entry. The sensor automatically selects `user/heating`.
 
 ```yaml
 packages:
-  common: github://user/repo/common.yaml@main
+  common: github://user/heating/common.yaml@main
   commit_sensor: github://user/esphome-package-commit/sensor.yaml@main
 
 external_components:
@@ -32,16 +56,14 @@ external_components:
     components: [package_commit]
 ```
 
-In dieser Variante liefert `sensor.yaml` bereits den Textsensor. Verwende pro Gerät nur eine Variante. Ergänze bestehende YAML-Abschnitte, sodass kein Abschnitt auf oberster Ebene doppelt vorkommt. Kompiliere und installiere die Firmware. Im Build-Protokoll findest du `Package Commit`, in Home Assistant unter den Diagnose-Entitäten des Geräts den Sensor „user⁄repo Git-Commit“.
+### Use your own Git server
 
-### Eigener Git-Server
-
-Für einen eigenen Server kannst du die GitHub-Kurzform ersetzen. Hier ein Ausschnitt für die Variante mit Sensor als Paket.
+For Gitea, Forgejo, self-hosted GitLab, or another Git server that ESPHome can reach, use the clone URL. The following example produces a sensor named `team⁄home⁄Smart-Home Git-Commit`.
 
 ```yaml
 packages:
   common:
-    url: https://git.example.org/team/geraete.git
+    url: https://git.example.org/team/home/Smart-Home.git
     ref: main
     files: [common.yaml]
   commit_sensor:
@@ -57,46 +79,73 @@ external_components:
     components: [package_commit]
 ```
 
-## Name und Kategorie
+For private repositories, configure authentication for each Git source in ESPHome using local `!secret` entries. The text sensor itself needs no credentials.
 
-Ohne `name` enthält der Sensorname den vollständigen Repository-Namen einschließlich Besitzer oder Gruppen und Untergruppen. Das gilt bei automatischer Auswahl und bei expliziter `source`. Groß- und Kleinschreibung bleiben erhalten.
+## Select a package
 
-| Quelle | Sensorname |
+| Git packages loaded | Automatic selection |
 | --- | --- |
-| `github://user/heizung/common.yaml@main` | `user⁄heizung Git-Commit` |
-| `https://git.example.org/team/haus/Smart-Home.git` | `team⁄haus⁄Smart-Home Git-Commit` |
+| One package repository | That repository |
+| The component repository and one other package repository | The other repository |
+| Only the component repository loaded as a package | The component repository |
+| Several sources remain | Set `source` for each sensor. |
+| No Git packages | Add a Git repository under `packages`. |
 
-ESPHome reserviert den normalen Schrägstrich für URL-Pfade. Der Sensor verwendet deshalb im Anzeigenamen den Unicode-Bruchstrich `⁄` (U+2044). In der YAML-Quelladresse bleibt das normale `/` stehen. Der Hostname, Anmeldedaten, das abschließende `.git`, die YAML-Datei und der Branch gehören nicht zum Sensornamen. Bei lokalen `file://`-Quellen wird nur der Repository-Ordner angezeigt, damit lokale Verzeichnispfade privat bleiben.
+The sensor also considers packages loaded indirectly. It counts each URL and ref combination once. Different branches count as separate sources. A local `!include` or a repository listed only under `external_components` does not count as a Git package.
 
-Wenn der Name das ESPHome-Limit von 120 UTF-8-Bytes überschreitet, entfällt zunächst der Zusatz „ Git-Commit“. Ist der Repository-Name allein zu lang, fordert die Validierung einen kürzeren expliziten Namen an. Vergib auch bei gleichen Pfaden auf verschiedenen Servern oder mehreren Branches desselben Repositorys eindeutige Namen.
+Set `source` to select a loaded package explicitly. This setting takes precedence, even for the component's own repository. A YAML anchor in the same file is a convenient way to reuse a source. The following snippet assumes you kept the `external_components` section from the quick start.
 
-Die Standardkategorie ist `diagnostic`. Du kannst beide Werte unabhängig voneinander setzen. Verwende z. B. in der Variante mit Sensor in der Geräte-YAML folgenden Abschnitt.
+```yaml
+packages:
+  heating: &heating github://user/heating/common.yaml@main
+  extras: &extras gitlab://user/repo/extras.yaml@main
+
+text_sensor:
+  - platform: package_commit
+    source: *heating
+  - platform: package_commit
+    source: *extras
+    name: "Extras Git-Commit"
+```
+
+In the long form, `source` contains only `url` and an optional `ref`. Match the package values exactly, including any `.git` suffix. If the package omits `ref`, omit it from the sensor too. The [multiple sources example](examples/mehrere.yaml) shows both URL and shorthand syntax.
+
+When identifying its own repository automatically, the component ignores the branch or tag. For this comparison, it treats HTTP(S) URLs with and without a trailing `.git` as equivalent. Different protocols or server aliases can prevent a match.
+
+## Customize the display
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `name` | `owner⁄repository Git-Commit` | Overrides the generated name. |
+| `entity_category` | `diagnostic` | Set to `""` to remove the category. |
+| `icon` | `mdi:git` | Changes the icon. |
+| `filters` | None | Changes the published text. |
+
+To use a custom name and display the first 12 characters of the hash, replace the sensor entry in the quick start with the following snippet.
 
 ```yaml
 text_sensor:
   - platform: package_commit
-    name: "Firmwarestand"
-    entity_category: ""
+    name: "Firmware version"
+    filters:
+      - lambda: return x.substr(0, 12);
 ```
 
-Der leere String entfernt die Kategorie. Lässt du nur die Zeile `entity_category` weg, erscheint „Firmwarestand“ unter Diagnose. Die optionale `sensor.yaml` enthält nur den Plattform-Eintrag, damit beide Standardwerte greifen.
+The generated name includes the owner, groups, subgroups, and repository, preserving their original capitalization. The display name uses the Unicode fraction slash `⁄` (U+2044). Keep the regular `/` in source URLs. The display name omits the hostname, credentials, `.git` suffix, YAML filename, and branch. For `file://` sources, it shows only the final directory name.
 
-Bei einem Update ersetze die Komponentendateien und gegebenenfalls die bisherige `sensor.yaml`. Entferne feste Namen in der Geräte-YAML, wenn du den automatisch erzeugten Namen möchtest. Wenn du bereits Automationen oder Dashboards verwendest, prüfe nach der Umbenennung die Entitäts-ID in Home Assistant.
+If the name exceeds ESPHome's limit of 120 UTF-8 bytes, the component drops the ` Git-Commit` suffix first. If the path alone is too long or several sources share a display name, give each sensor a short, distinct name.
 
-## Welche Quelle wählt der Sensor?
+## Updates and troubleshooting
 
-- Ein explizites `source` im Textsensor hat Vorrang. Damit lässt sich auch das eigene Repository wählen, wenn es als Git-Paket geladen wurde.
-- Automatisch berücksichtigt die Komponente die unter `packages` geladenen Git-Quellen. Reine `external_components`-Einträge zählen nicht dazu.
-- Wenn das Komponenten-Repository auch Git-Pakete liefert und weitere Quellen vorhanden sind, überspringt der Sensor alle Paketquellen aus seinem eigenen Repository. Die Zuordnung erfolgt über den tatsächlichen Ladepfad der Komponente und die Git-URL. Branch und Tag sind für diesen Vergleich unerheblich. Bei HTTP(S) sind die Schreibweisen mit und ohne abschließendes `.git` gleichwertig. Verwende möglichst dieselbe URL. Server-Aliase oder verschiedene Protokolle werden nicht zusammengeführt.
-- Bleibt eine andere Quelle übrig, wird sie ausgewählt. Mehrere andere Quellen erfordern eine explizite Zuordnung, auch bei unterschiedlichen Branches desselben Repositorys. Siehe `examples/mehrere.yaml`. Übernimm dafür den Textsensor in die Geräte-YAML und lass das optionale `sensor.yaml` weg.
-- Ist das eigene Repository die einzige Git-Paketquelle, wird deren Commit angezeigt. Ohne Git-Paket kann der Sensor keinen Wert ermitteln.
+| Symptom | What to check |
+| --- | --- |
+| The hash stays the same after a push. | Check the build log to see whether ESPHome refreshed the checkout. Compile and install the new firmware. |
+| ESPHome reports multiple sources. | Check for nested packages and different branches. Select the package with `source`. |
+| The local checkout is missing. | Check the URL, ref, access permissions, and installed ESPHome version. |
+| The sensor is missing from Home Assistant. | Check the installed firmware, the API connection, and the Diagnostics section. Renaming a sensor can change its entity ID. |
 
-## Lokale Installation und Updates
+ESPHome caches packages and external components separately. To check for updates when ESPHome loads the configuration, set `refresh: always` alongside `ref` in the long-form package definition. For the external component, place `refresh: always` at the same level as `components`. Avoid concurrent updates to the same checkout during code generation.
 
-Alternativ kannst du `components/package_commit` nach `/config/esphome/components/package_commit` kopieren. Die Beispiele `examples/beispiel.yaml`, `examples/kurzform.yaml` und `examples/mehrere.yaml` zeigen die lokale Einbindung. Bei einer lokalen Komponente gibt es kein eigenes Git-Repository zu überspringen.
+The component uses internal ESPHome functions. Testing covered ESPHome 2026.12.1 with local Git repositories, a native host build, and ESP32 code generation. Testing in the Home Assistant add-on and on physical hardware is still pending.
 
-Ein Push allein aktualisiert keine Firmware. Beachte den Cache für Pakete und externe Komponenten. Bei Bedarf kannst du im Eintrag unter `external_components` auf der Ebene von `components` vorübergehend `refresh: always` setzen. Vermeide gleichzeitige Aktualisierungen desselben Checkouts während der Codegenerierung.
-
-## Kompatibilität
-
-Die automatische Erkennung nutzt interne ESPHome-Funktionen. Bei älteren oder geänderten Versionen kann eine explizite `source` oder eine Anpassung erforderlich sein. Geprüft mit ESPHome 2026.12.1, lokal umgeleiteten Git-Adressen, nativem Host-Build und ESP32-Codegenerierung. Kein Test im Home-Assistant-Add-on oder auf physischer Hardware.
+See the examples for [local loading](examples/beispiel.yaml), [shorthand syntax](examples/kurzform.yaml), [a Git component](examples/git.yaml), and [a Git package](examples/git-paket.yaml).
