@@ -88,6 +88,26 @@ def resolve_source(source):
     return key
 
 
+def _repository_sensor_name(url):
+    """Keep the full remote namespace without exposing credentials or local directories."""
+    parsed = urlsplit(url)
+    path = unquote(parsed.path).strip("/")
+    if parsed.scheme == "file":
+        path = path.rsplit("/", 1)[-1]
+    # ESPHome reserves ASCII "/" for URLs and uses U+2044 in entity names.
+    repo = path.removesuffix(".git").replace("/", "\u2044")
+    if not repo:
+        return "Git-Commit"
+    limit = getattr(cv, "NAME_MAX_LENGTH", 120)
+    if len(repo.encode("utf-8")) > limit:
+        raise cv.Invalid(
+            f"Vollständiger Repository-Name länger als {limit} UTF-8-Bytes. "
+            "Bitte einen kürzeren Namen über 'name' angeben."
+        )
+    label = f"{repo} Git-Commit"
+    return label if len(label.encode("utf-8")) <= limit else repo
+
+
 def _default_name(config):
     """Supply a name before ESPHome handles missing names and ID-only entities."""
     if not isinstance(config, dict) or CONF_NAME in config:
@@ -97,15 +117,8 @@ def _default_name(config):
         url, _ = resolve_source(source)
     except EsphomeError as exc:
         raise cv.Invalid(str(exc)) from exc
-    # Use only the final path segment, never credentials, host, ref or query.
-    path = urlsplit(url).path.rstrip("/")
-    repo = unquote(path.rsplit("/", 1)[-1]).removesuffix(".git")
-    repo = " ".join(repo.replace("/", "-").split())
-    suffix = " Git-Commit"
-    limit = getattr(cv, "NAME_MAX_LENGTH", 120) - len(suffix)
-    repo = repo.encode("utf-8")[:limit].decode("utf-8", "ignore").strip()
     result = config.copy()
-    result[CONF_NAME] = repo + suffix if repo else "Git-Commit"
+    result[CONF_NAME] = _repository_sensor_name(url)
     return result
 
 

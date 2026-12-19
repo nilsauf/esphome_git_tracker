@@ -32,7 +32,7 @@ external_components:
     components: [package_commit]
 ```
 
-In dieser Variante liefert `sensor.yaml` bereits den Textsensor. Verwende pro Gerät nur eine Variante. Ergänze bestehende YAML-Abschnitte, sodass kein Abschnitt auf oberster Ebene doppelt vorkommt. Kompiliere und installiere die Firmware. Im Build-Protokoll findest du `Package Commit`, in Home Assistant unter den Diagnose-Entitäten des Geräts den Sensor „repo Git-Commit“.
+In dieser Variante liefert `sensor.yaml` bereits den Textsensor. Verwende pro Gerät nur eine Variante. Ergänze bestehende YAML-Abschnitte, sodass kein Abschnitt auf oberster Ebene doppelt vorkommt. Kompiliere und installiere die Firmware. Im Build-Protokoll findest du `Package Commit`, in Home Assistant unter den Diagnose-Entitäten des Geräts den Sensor „user⁄repo Git-Commit“.
 
 ### Eigener Git-Server
 
@@ -59,7 +59,16 @@ external_components:
 
 ## Name und Kategorie
 
-Ohne `name` bildet die Komponente den Sensornamen aus dem Namen des ausgewählten Repositorys und dem Zusatz „ Git-Commit“. Das gilt bei automatischer Auswahl und bei expliziter `source`. Aus `github://user/heizung/common.yaml@main` wird „heizung Git-Commit“, aus `https://git.example.org/team/geraete.git` wird „geraete Git-Commit“. Die Groß- und Kleinschreibung bleibt erhalten. Der Paket-Alias, die YAML-Datei und der Branch gehören nicht zum Sensornamen. Bei identischen Repository-Namen kannst du eindeutige Namen vergeben.
+Ohne `name` enthält der Sensorname den vollständigen Repository-Namen einschließlich Besitzer oder Gruppen und Untergruppen. Das gilt bei automatischer Auswahl und bei expliziter `source`. Groß- und Kleinschreibung bleiben erhalten.
+
+| Quelle | Sensorname |
+| --- | --- |
+| `github://user/heizung/common.yaml@main` | `user⁄heizung Git-Commit` |
+| `https://git.example.org/team/haus/Smart-Home.git` | `team⁄haus⁄Smart-Home Git-Commit` |
+
+ESPHome reserviert den normalen Schrägstrich für URL-Pfade. Der Sensor verwendet deshalb im Anzeigenamen den Unicode-Bruchstrich `⁄` (U+2044). In der YAML-Quelladresse bleibt das normale `/` stehen. Der Hostname, Anmeldedaten, das abschließende `.git`, die YAML-Datei und der Branch gehören nicht zum Sensornamen. Bei lokalen `file://`-Quellen wird nur der Repository-Ordner angezeigt, damit lokale Verzeichnispfade privat bleiben.
+
+Wenn der Name das ESPHome-Limit von 120 UTF-8-Bytes überschreitet, entfällt zunächst der Zusatz „ Git-Commit“. Ist der Repository-Name allein zu lang, fordert die Validierung einen kürzeren expliziten Namen an. Vergib auch bei gleichen Pfaden auf verschiedenen Servern oder mehreren Branches desselben Repositorys eindeutige Namen.
 
 Die Standardkategorie ist `diagnostic`. Du kannst beide Werte unabhängig voneinander setzen. Verwende z. B. in der Variante mit Sensor in der Geräte-YAML folgenden Abschnitt.
 
