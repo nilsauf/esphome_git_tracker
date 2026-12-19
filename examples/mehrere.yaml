@@ -13,13 +13,10 @@ external_components:
 
 text_sensor:
   - platform: package_commit
-    name: "Common Git-Commit"
     source:
       url: *common_url
       ref: *common_ref
-    entity_category: diagnostic
 
   - platform: package_commit
     name: "Extras Git-Commit"
     source: *extras_source
-    entity_category: diagnostic

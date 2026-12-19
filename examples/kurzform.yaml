@@ -9,6 +9,4 @@ external_components:
 
 text_sensor:
   - platform: package_commit
-    name: "Common Git-Commit"
     source: *common_source
-    entity_category: diagnostic

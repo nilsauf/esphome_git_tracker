@@ -18,8 +18,6 @@ external_components:
 
 text_sensor:
   - platform: package_commit
-    name: "Common Git-Commit"
-    entity_category: diagnostic
 ```
 
 ### Variante mit Sensor als Git-Paket
@@ -34,7 +32,7 @@ external_components:
     components: [package_commit]
 ```
 
-In dieser Variante liefert `sensor.yaml` bereits den Textsensor. Verwende pro Gerät nur eine Variante. Ergänze bestehende YAML-Abschnitte, sodass kein Abschnitt auf oberster Ebene doppelt vorkommt. Kompiliere und installiere die Firmware. Im Build-Protokoll findest du `Package Commit`, in Home Assistant unter den Diagnose-Entitäten des Geräts den Sensor „Common Git-Commit“.
+In dieser Variante liefert `sensor.yaml` bereits den Textsensor. Verwende pro Gerät nur eine Variante. Ergänze bestehende YAML-Abschnitte, sodass kein Abschnitt auf oberster Ebene doppelt vorkommt. Kompiliere und installiere die Firmware. Im Build-Protokoll findest du `Package Commit`, in Home Assistant unter den Diagnose-Entitäten des Geräts den Sensor „repo Git-Commit“.
 
 ### Eigener Git-Server
 
@@ -58,6 +56,23 @@ external_components:
       ref: main
     components: [package_commit]
 ```
+
+## Name und Kategorie
+
+Ohne `name` bildet die Komponente den Sensornamen aus dem Namen des ausgewählten Repositorys und dem Zusatz „ Git-Commit“. Das gilt bei automatischer Auswahl und bei expliziter `source`. Aus `github://user/heizung/common.yaml@main` wird „heizung Git-Commit“, aus `https://git.example.org/team/geraete.git` wird „geraete Git-Commit“. Die Groß- und Kleinschreibung bleibt erhalten. Der Paket-Alias, die YAML-Datei und der Branch gehören nicht zum Sensornamen. Bei identischen Repository-Namen kannst du eindeutige Namen vergeben.
+
+Die Standardkategorie ist `diagnostic`. Du kannst beide Werte unabhängig voneinander setzen. Verwende z. B. in der Variante mit Sensor in der Geräte-YAML folgenden Abschnitt.
+
+```yaml
+text_sensor:
+  - platform: package_commit
+    name: "Firmwarestand"
+    entity_category: ""
+```
+
+Der leere String entfernt die Kategorie. Lässt du nur die Zeile `entity_category` weg, erscheint „Firmwarestand“ unter Diagnose. Die optionale `sensor.yaml` enthält nur den Plattform-Eintrag, damit beide Standardwerte greifen.
+
+Bei einem Update ersetze die Komponentendateien und gegebenenfalls die bisherige `sensor.yaml`. Entferne feste Namen in der Geräte-YAML, wenn du den automatisch erzeugten Namen möchtest. Wenn du bereits Automationen oder Dashboards verwendest, prüfe nach der Umbenennung die Entitäts-ID in Home Assistant.
 
 ## Welche Quelle wählt der Sensor?
 

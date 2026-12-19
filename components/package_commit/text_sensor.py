@@ -3,13 +3,13 @@
 import logging
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import git
 from esphome.components import external_components, packages, text_sensor
-from esphome.const import CONF_REF, CONF_SOURCE, CONF_URL, ENTITY_CATEGORY_DIAGNOSTIC
+from esphome.const import CONF_NAME, CONF_REF, CONF_SOURCE, CONF_URL, ENTITY_CATEGORY_DIAGNOSTIC
 from esphome.core import EsphomeError
 
 _LOGGER = logging.getLogger(__name__)
@@ -18,16 +18,12 @@ PackageCommitSensor = cg.esphome_ns.namespace("package_commit").class_(
 )
 
 # Keeping the explicit schema limited to URL and ref avoids copying credentials.
-SOURCE_SCHEMA = cv.Schema({
-    cv.Required(CONF_URL): cv.url,
-    cv.Optional(CONF_REF): cv.string_strict,
-})
-CONFIG_SCHEMA = (
-    text_sensor.text_sensor_schema(
-        PackageCommitSensor, icon="mdi:git", entity_category=ENTITY_CATEGORY_DIAGNOSTIC
-    )
-    .extend({cv.Optional(CONF_SOURCE): cv.Any(cv.string_strict, SOURCE_SCHEMA)})
-    .extend(cv.COMPONENT_SCHEMA)
+SOURCE_SCHEMA = cv.Any(
+    cv.string_strict,
+    cv.Schema({
+        cv.Required(CONF_URL): cv.url,
+        cv.Optional(CONF_REF): cv.string_strict,
+    }),
 )
 
 
@@ -54,7 +50,6 @@ def _prefer_other_packages(loaded):
         own_id = _repository_id(origin.url)
         others = {key for key in loaded if _repository_id(key[0]) != own_id}
         if others and len(others) < len(loaded):
-            _LOGGER.info("package_commit: Eigenes Git-Repository bei der Auswahl übersprungen.")
             return others
         break
     return loaded
@@ -93,6 +88,37 @@ def resolve_source(source):
     return key
 
 
+def _default_name(config):
+    """Supply a name before ESPHome handles missing names and ID-only entities."""
+    if not isinstance(config, dict) or CONF_NAME in config:
+        return config
+    source = SOURCE_SCHEMA(config[CONF_SOURCE]) if CONF_SOURCE in config else None
+    try:
+        url, _ = resolve_source(source)
+    except EsphomeError as exc:
+        raise cv.Invalid(str(exc)) from exc
+    # Use only the final path segment, never credentials, host, ref or query.
+    path = urlsplit(url).path.rstrip("/")
+    repo = unquote(path.rsplit("/", 1)[-1]).removesuffix(".git")
+    repo = " ".join(repo.replace("/", "-").split())
+    suffix = " Git-Commit"
+    limit = getattr(cv, "NAME_MAX_LENGTH", 120) - len(suffix)
+    repo = repo.encode("utf-8")[:limit].decode("utf-8", "ignore").strip()
+    result = config.copy()
+    result[CONF_NAME] = repo + suffix if repo else "Git-Commit"
+    return result
+
+
+CONFIG_SCHEMA = cv.All(
+    _default_name,
+    text_sensor.text_sensor_schema(
+        PackageCommitSensor, icon="mdi:git", entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+    )
+    .extend({cv.Optional(CONF_SOURCE): SOURCE_SCHEMA})
+    .extend(cv.COMPONENT_SCHEMA),
+)
+
+
 def read_commit(source):
     url, ref = resolve_source(source)
     # Use the same key as the package loader, including an omitted ref.
@@ -109,7 +135,7 @@ def read_commit(source):
 
 async def to_code(config):
     sha = read_commit(config.get(CONF_SOURCE))
-    _LOGGER.info("Package Commit (%s) = %s", config.get("name", "Git"), sha)
+    _LOGGER.info("Package Commit (%s) = %s", config[CONF_NAME], sha)
     var = await text_sensor.new_text_sensor(config)
     await cg.register_component(var, config)
     cg.add(var.set_commit(sha))

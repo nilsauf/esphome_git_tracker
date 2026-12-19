@@ -7,5 +7,3 @@ external_components:
 
 text_sensor:
   - platform: package_commit
-    name: "Common Git-Commit"
-    entity_category: diagnostic
