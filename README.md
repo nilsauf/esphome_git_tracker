@@ -1,29 +1,25 @@
-# Git-Commit eines ESPHome-Pakets in Home Assistant
+# Git-Commit für ESPHome-Pakete
 
-Der Textsensor meldet beim Start den vollständigen Git-Hash des Paket-Repositorys. Der Wert gehört zur installierten Firmware. Auch Änderungen an anderen Dateien desselben Repositorys können den Hash ändern.
+Der Textsensor meldet beim Start den vollständigen Git-Hash des Paket-Repositorys. Er funktioniert unabhängig vom Anbieter, sofern ESPHome das Repository unter `packages:` als Git-Checkout laden kann. Ein lokales `!include` und Git-Quellen unter `external_components:` zählen nicht als Git-Paket.
 
-## Installation
+## Einrichtung in Home Assistant
 
-1. Entpacke die ZIP-Datei auf deinem Rechner. Kopiere den Ordner `package_commit` aus `components` nach `/config/esphome/components/`, beispielsweise mit Studio Code Server. Wenn du bereits einen Ordner `components` hast, behalte dessen übrigen Inhalt bei. Die Datei `text_sensor.py` liegt danach unter `/config/esphome/components/package_commit/text_sensor.py`, zusammen mit `__init__.py` und `package_commit.h`.
-2. Öffne deine Geräte-YAML im ESPHome Device Builder. Übernimm den Ausschnitt aus `beispiel.yaml` und ersetze `user/repo` durch dein Repository. Behalte den bisherigen Paketnamen bei. Ergänze vorhandene Abschnitte, sodass jeder Schlüssel auf oberster Ebene nur einmal vorkommt. Die Beispiel-YAML ist keine eigene Gerätekonfiguration.
-3. Der YAML-Anker `&common_source` und der Verweis `*common_source` müssen in derselben YAML-Datei stehen. Der relative Pfad `components` bezieht sich auf den Ordner der Geräte-YAML.
-4. Kompiliere und installiere die Firmware. Im Build-Protokoll steht `Package Commit` mit der vollständigen ID. Nach dem Neustart findest du bei bestehender ESPHome-API-Verbindung unter den Diagnose-Entitäten des Geräts in Home Assistant den Sensor „Common Git-Commit“.
+1. Entpacke die ZIP-Datei. Kopiere den enthaltenen Ordner `components/package_commit` nach `/config/esphome/components/package_commit`. Ersetze bei einem Update die drei Dateien der bisherigen Komponente. Andere Komponenten bleiben unverändert.
+2. Wähle einen der folgenden YAML-Ausschnitte. Passe die Beispieladressen und Dateinamen an. Füge die Einträge in deine Geräte-YAML ein und führe bereits vorhandene Abschnitte zusammen. Der relative Pfad `components` bezieht sich auf den Ordner der Geräte-YAML.
+3. Kompiliere und installiere die Firmware. Im Build-Protokoll steht die ID neben `Package Commit`. Nach dem Neustart findest du den Sensor bei den Diagnose-Entitäten des Geräts in Home Assistant, sofern die ESPHome-API verbunden ist.
 
-## Aktualisierung
+## Beispiele
 
-Mit der Kurzform prüft ESPHome 2026.12.1 den Paketstand standardmäßig im Abstand von einem Tag, wenn es die Konfiguration lädt. Ein Push löst keinen Build aus. Wähle alternativ den Ausschnitt aus `aktuell.yaml`, wenn ESPHome beim Laden nach Änderungen suchen soll. Verwende nur eine der beiden Varianten. Ersetze in der langen Variante beide Vorkommen von `user/repo`. Behalte dabei das Suffix `.git` der HTTPS-URL bei, damit die GitHub-Kurzform auf denselben Cache verweist.
+- `beispiel.yaml` eignet sich für eine Git-Quelle, z. B. auf Gitea, Forgejo, einem eigenen GitLab-Server oder Bitbucket. Verwende die Git-Klon-URL. Die Komponente erkennt eine einzelne Quelle automatisch, wenn ESPHome die Liste geladener Git-Pakete bereitstellt, wie in Version 2026.12.1.
+- `kurzform.yaml` zeigt die bisherige Syntax. ESPHome unterstützt die Kurzformen `github://`, `gitlab://` und `codeberg://` für die jeweiligen öffentlichen Plattformen. Für Untergruppen oder eigene Server verwende die vollständige URL.
+- `mehrere.yaml` zeigt die explizite Zuordnung zweier Sensoren. Auch indirekt eingebundene Git-Pakete und verschiedene Branches desselben Repositorys zählen als eigene Quellen. Bei mehreren Quellen muss jeder Sensor seine Quelle über `source` angeben. Die Felder `url` und `ref` müssen genau zum Paket passen. Fehlt beim Paket `ref`, lasse es auch im Sensor weg. YAML-Anker und zugehörige Verweise gehören in dieselbe Datei.
 
-Wenn du lieber zwölf Zeichen anzeigen möchtest, ergänze im Textsensor unter `entity_category` diese beiden Zeilen mit gleicher Einrückung für `filters` und `entity_category`.
+Für private HTTPS-Repositorys kannst du im Paket neben `url` die Felder `username: !secret git_username` und `password: !secret git_token` ergänzen, sofern der Server diese Anmeldung unterstützt. Hinterlege die Werte in der lokalen `secrets.yaml`. Trage keine Zugangsdaten in die Sensor-Konfiguration oder URL ein. Die Erreichbarkeit und Anmeldung übernimmt ESPHome.
 
-```yaml
-    filters:
-      - lambda: return x.substr(0, 12);
-```
+## Verhalten und Grenzen
 
-## Funktionsweise und Grenzen
+Die Komponente liest während der Codegenerierung mit `git rev-parse --verify HEAD` den von ESPHome verwalteten Checkout. Sie kontaktiert selbst keinen Git-Server. Der Hash bezeichnet das gesamte Repository. Ein Push löst keinen Build aus. Für eine Prüfung auf Änderungen beim Laden der Konfiguration kannst du in der langen Paketdefinition auf derselben Ebene wie `ref` die Zeile `refresh: always` ergänzen. Vermeide gleichzeitige Aktualisierungen desselben Checkouts während der Codegenerierung.
 
-Die Komponente liest während der Codegenerierung mit `git rev-parse --verify HEAD` den von ESPHome verwalteten Checkout. Sie lädt selbst nichts von GitHub und benötigt auf dem Gerät keinen GitHub-Token. Der Hash bezeichnet das Repository zum Build-Zeitpunkt. Werden mehrere Geräte parallel gebaut, vermeide gleichzeitige Aktualisierungen desselben Cache-Verzeichnisses zwischen dem Laden des Pakets und der Codegenerierung.
+Die Komponente verwendet interne ESPHome-Funktionen. Nach einem Versionswechsel kann eine Anpassung nötig sein. Wenn die automatische Erkennung fehlt, verwende die explizite Zuordnung wie in `mehrere.yaml`.
 
-Die Komponente verwendet interne ESPHome-Funktionen zur Ermittlung des Cache-Pfads. Nach einem Versionswechsel kann eine Anpassung nötig sein. Falls der Checkout fehlt, prüfe die Quellangabe und die installierte ESPHome-Version. Der Build bricht bei fehlender Quelle ab, um keinen falschen Wert anzuzeigen.
-
-Geprüft mit ESPHome 2026.12.1, einem lokalen Git-Testrepository mit zwei Commits, dem nativen Host-Build und der ESP32-Codegenerierung. Kein Test auf einem physischen ESP oder im Home-Assistant-Add-on.
+Mit ESPHome 2026.12.1 lokal geprüft. Der native Host-Build und die ESP32-Codegenerierung verwendeten lokale Testrepositorys. Die HTTPS-Adressen wurden für den Test per Git auf lokale Repositorys umgeleitet. Die Tests umfassen die Zuordnung mehrerer Quellen, die Kurzformen, eine eigene URL und file://. Externe Dienste, private Anmeldungen, das Home-Assistant-Add-on und physische Geräte wurden nicht getestet.

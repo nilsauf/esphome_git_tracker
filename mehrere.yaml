@@ -1,0 +1,25 @@
+packages:
+  common:
+    url: &common_url https://git.example.org/team/repo.git
+    ref: &common_ref main
+    files: [common.yaml]
+  extras: &extras_source gitlab://user/repo/extras.yaml@main
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [package_commit]
+
+text_sensor:
+  - platform: package_commit
+    name: "Common Git-Commit"
+    source:
+      url: *common_url
+      ref: *common_ref
+    entity_category: diagnostic
+
+  - platform: package_commit
+    name: "Extras Git-Commit"
+    source: *extras_source
+    entity_category: diagnostic

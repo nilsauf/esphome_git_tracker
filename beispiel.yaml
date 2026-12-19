@@ -1,5 +1,8 @@
 packages:
-  common: &common_source github://user/repo/common.yaml@main
+  common:
+    url: https://git.example.org/team/repo.git
+    ref: main
+    files: [common.yaml]
 
 external_components:
   - source:
@@ -10,5 +13,4 @@ external_components:
 text_sensor:
   - platform: package_commit
     name: "Common Git-Commit"
-    source: *common_source
     entity_category: diagnostic
