@@ -1,0 +1,11 @@
+packages:
+  common: github://user/repo/common.yaml@main
+
+external_components:
+  - source: github://user/esphome-package-commit@main
+    components: [package_commit]
+
+text_sensor:
+  - platform: package_commit
+    name: "Common Git-Commit"
+    entity_category: diagnostic

@@ -3,11 +3,12 @@
 import logging
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import git
-from esphome.components import packages, text_sensor
+from esphome.components import external_components, packages, text_sensor
 from esphome.const import CONF_REF, CONF_SOURCE, CONF_URL, ENTITY_CATEGORY_DIAGNOSTIC
 from esphome.core import EsphomeError
 
@@ -30,6 +31,35 @@ CONFIG_SCHEMA = (
 )
 
 
+def _repository_id(url):
+    """Compare Git URLs without changing the original cache key."""
+    parsed = urlsplit(url)
+    host = parsed.netloc.rpartition("@")[2].lower()
+    path = parsed.path.rstrip("/")
+    if parsed.scheme in ("https", "http"):
+        path = path.removesuffix(".git")
+    return parsed.scheme, host, path, parsed.query
+
+
+def _prefer_other_packages(loaded):
+    """Ignore only the Git origin of the module actually imported by ESPHome."""
+    if len(loaded) < 2 or not hasattr(external_components, "get_sources"):
+        return loaded
+    component_dir = Path(__file__).resolve().parent
+    for origin in external_components.get_sources():
+        if not origin.url:
+            continue
+        if (Path(origin.components_dir) / "package_commit").resolve() != component_dir:
+            continue
+        own_id = _repository_id(origin.url)
+        others = {key for key in loaded if _repository_id(key[0]) != own_id}
+        if others and len(others) < len(loaded):
+            _LOGGER.info("package_commit: Eigenes Git-Repository bei der Auswahl übersprungen.")
+            return others
+        break
+    return loaded
+
+
 def resolve_source(source):
     loaded = None
     if hasattr(packages, "get_remote_package_sources"):
@@ -37,6 +67,7 @@ def resolve_source(source):
     if source is None:
         if loaded is None:
             raise EsphomeError("Diese ESPHome-Version benötigt eine explizite Angabe von source.")
+        loaded = _prefer_other_packages(loaded)
         if len(loaded) != 1:
             raise EsphomeError(
                 f"package_commit erkennt {len(loaded)} Git-Paketquellen. "

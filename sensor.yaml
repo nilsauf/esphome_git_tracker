@@ -1,0 +1,5 @@
+# Optionales ESPHome-Paket. Die Komponente wird per external_components geladen.
+text_sensor:
+  - platform: package_commit
+    name: "Common Git-Commit"
+    entity_category: diagnostic
