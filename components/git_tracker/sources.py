@@ -1,6 +1,5 @@
 """Locate checkouts already loaded by ESPHome and snapshot their Git metadata."""
 
-from dataclasses import dataclass
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
@@ -18,34 +17,7 @@ from esphome.const import (
 )
 from esphome.core import CORE, EsphomeError
 
-
-@dataclass(frozen=True)
-class Source:
-    url: str
-    ref: str | None
-    kind: str = "packages"
-    repo: Path | None = None
-
-    @property
-    def identity(self):
-        return _repository_id(self.url), self.ref
-
-
-@dataclass(frozen=True)
-class Revision:
-    sha: str
-    tag: str | None = None
-    dirty: bool = False
-
-
-def _repository_id(url):
-    """Compare Git URLs without changing the original cache key."""
-    parsed = urlsplit(url)
-    host = parsed.netloc.rpartition("@")[2].lower()
-    path = parsed.path.rstrip("/")
-    if parsed.scheme in ("https", "http"):
-        path = path.removesuffix(".git")
-    return parsed.scheme, host, path, parsed.query
+from .model import Revision, Snapshot, Source, SourceKind, repository_id
 
 
 def _component_origin():
@@ -64,8 +36,8 @@ def _prefer_other_packages(loaded):
     origin = _component_origin()
     if len(loaded) < 2 or not origin or not origin.url:
         return loaded
-    own_id = _repository_id(origin.url)
-    return {key for key in loaded if _repository_id(key[0]) != own_id} or loaded
+    own_id = repository_id(origin.url)
+    return {key for key in loaded if repository_id(key[0]) != own_id} or loaded
 
 
 def _head(repo):
@@ -141,10 +113,8 @@ def _read_component_revision():
         tag = _exact_tag(repo, sha, ref)
     except (git.GitException, OSError, UnicodeError):
         tag = None
-    source = "local checkout"
-    if origin and origin.url:
-        source = f"{_log_repository(origin.url)}@{ref or 'HEAD'}"
-    return sha, tag, source
+    url = origin.url if origin and origin.url else repo.as_uri()
+    return Snapshot(Source(url, ref, SourceKind.SELF, repo), Revision(sha, tag))
 
 
 def package_sources():
@@ -172,7 +142,7 @@ def _local_source(directory):
             ).strip()
         except (git.GitException, OSError):
             return None
-        return Source(root.as_uri(), None if ref == "HEAD" else ref, "local", root)
+        return Source(root.as_uri(), None if ref == "HEAD" else ref, SourceKind.LOCAL, root)
     return None
 
 
@@ -210,7 +180,7 @@ def external_sources(*, managed, local, local_path=None):
         if item.url and managed and item != origin:
             if not item.repo_dir:
                 raise EsphomeError("Git-Checkout der externen Komponente fehlt.")
-            yield Source(item.url, item.ref, "external_components", Path(item.repo_dir))
+            yield Source(item.url, item.ref, SourceKind.EXTERNAL, Path(item.repo_dir))
         elif not item.url and local:
             for module, source in _local_components(directory, index):
                 if local_path is None or local_path in (directory, module):
@@ -276,10 +246,10 @@ def _read_revision(source):
     if not (repo / ".git").exists():
         raise EsphomeError("Git-Checkout fehlt. Quelle und ESPHome-Version prüfen.")
     sha = _head(repo)
-    if source.kind == "packages":
+    if source.kind == SourceKind.PACKAGE:
         return Revision(sha)
     dirty = False
-    if source.kind == "local":
+    if source.kind == SourceKind.LOCAL:
         dirty = bool(git.run_git_command(
             ["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"],
             git_dir=repo,

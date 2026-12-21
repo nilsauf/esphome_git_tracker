@@ -1,0 +1,48 @@
+"""Immutable Git data shared by discovery, selection and reporting."""
+
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+class SourceKind(StrEnum):
+    PACKAGE = "packages"
+    EXTERNAL = "external_components"
+    LOCAL = "local"
+    SELF = "self"
+
+
+@dataclass(frozen=True)
+class Source:
+    url: str
+    ref: str | None
+    kind: SourceKind = SourceKind.PACKAGE
+    repo: Path | None = None
+
+    @property
+    def identity(self):
+        return repository_id(self.url), self.ref
+
+
+@dataclass(frozen=True)
+class Revision:
+    sha: str
+    tag: str | None = None
+    dirty: bool = False
+
+
+def repository_id(url):
+    """Compare Git URLs without changing the original cache key."""
+    parsed = urlsplit(url)
+    host = parsed.netloc.rpartition("@")[2].lower()
+    path = parsed.path.rstrip("/")
+    if parsed.scheme in ("https", "http"):
+        path = path.removesuffix(".git")
+    return parsed.scheme, host, path, parsed.query
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    source: Source
+    revision: Revision

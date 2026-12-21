@@ -100,7 +100,11 @@ async def _log_versions(versions, reporter_id):
 
     revision = sources.component_revision()
     if revision:
-        sha, tag, source = revision
+        sha, tag = revision.revision.sha, revision.revision.tag
+        origin = sources._component_origin()
+        source = "local checkout"
+        if origin and origin.url:
+            source = f"{sources._log_repository(origin.url)}@{origin.ref or 'HEAD'}"
         version = f" {tag}" if tag else ""
         report("Git Tracker%s = %s  [%s]", version, sha, source)
     else:
@@ -142,7 +146,7 @@ async def register_sensor(config, key):
     if not versions:
         CORE.add_job(_log_versions, versions, config[CONF_ID])
     if key not in versions:
-        sha = sources.component_revision()[0] if key is None else sources.revision(key).sha
+        sha = sources.component_revision().revision.sha if key is None else sources.revision(key).sha
         versions[key] = (sha, [])
     sha, names = versions[key]
     names.append(config[CONF_NAME] or str(config[CONF_ID]))

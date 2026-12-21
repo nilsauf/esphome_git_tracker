@@ -10,6 +10,7 @@ from esphome.const import CONF_NAME, CONF_PLATFORM, CONF_SOURCE
 from esphome.core import CORE, EsphomeError
 
 from . import sources, text_sensor as sensor
+from .model import repository_id
 
 AUTO_LOAD = ["text_sensor"]
 _LOGGER = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ def _excluded(url, rules):
     if parsed.scheme == "file":
         path = path.rsplit("/", 1)[-1]
     return any(
-        sources._repository_id(rule) == sources._repository_id(url)
+        repository_id(rule) == repository_id(url)
         if "://" in rule
         else rule.strip("/").removesuffix(".git") == path
         for rule in rules
@@ -123,15 +124,15 @@ def _expand(config):
     manual_names = [name for _, name in overrides if isinstance(name, str)]
     origin = sources._component_origin()
     own = origin.url if origin else None
-    own_id = sources._repository_id(own) if own else None
+    own_id = repository_id(own) if own else None
     if not own and sources.component_revision():
-        own_id = sources._repository_id(Path(__file__).resolve().parents[2].as_uri())
+        own_id = repository_id(Path(__file__).resolve().parents[2].as_uri())
 
     try:
         available = list(_automatic_sources(track))
         candidates = [
             item for item in available
-            if sources._repository_id(item.url) != own_id
+            if repository_id(item.url) != own_id
             and not _excluded(item.url, config["exclude"])
         ]
         selected = _select(manual, candidates)
