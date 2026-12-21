@@ -2,8 +2,7 @@
 
 import unittest
 
-from components.git_tracker.model import RepositoryIdentity, Revision, Source
-from components.git_tracker.tracking import TrackOptions, create_tracking_plan, sensor_name
+from tracker_core.model import RepositoryIdentity, Source
 
 
 class IdentityTest(unittest.TestCase):
@@ -27,17 +26,3 @@ class IdentityTest(unittest.TestCase):
         self.assertFalse(repo.matches("file:///other/project"))
         self.assertEqual(repo.log_name, "project")
         self.assertEqual(repo.display_name, "project")
-
-
-class NamingTest(unittest.TestCase):
-    def test_utf8_byte_limit(self):
-        self.assertEqual(sensor_name(Source("https://git/" + "ä" * 60, None)), "ä" * 60)
-        with self.assertRaisesRegex(ValueError, "UTF-8"):
-            sensor_name(Source("https://git/" + "ä" * 61, None))
-
-    def test_distinct_servers(self):
-        sources = [Source(f"https://{host}/a/b.git", "feat/1") for host in ("one", "two")]
-        plan = create_tracking_plan(TrackOptions(), sources, [], None, lambda _: Revision("abc"))
-        self.assertEqual([entry.names[0] for entry in plan.entries], [
-            "a⁄b Git-Commit (feat⁄1) [one]", "a⁄b Git-Commit (feat⁄1) [two]"
-        ])

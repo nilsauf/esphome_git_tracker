@@ -21,10 +21,16 @@ jobs:
           cache: pip
           cache-dependency-path: tests/requirements.txt
 
+      - name: Run unit tests without third-party packages
+        run: python -B -S -m unittest discover -s tests/unit -t tests -v
+
       - name: Install ESPHome and test dependencies
         run: python -m pip install -r tests/requirements.txt
 
-      - name: Run integration tests and compile ESP32 firmware
+      - name: Test Git and ESPHome integration
+        run: python -B -m unittest discover -s tests/integration -t tests -v
+
+      - name: Run host firmware tests and compile ESP32 firmware
         env:
           GIT_TRACKER_BUILD_ESP32: "1"
-        run: python -B -m unittest discover -s tests -v
+        run: python -B -m unittest discover -s tests/e2e -t tests -v

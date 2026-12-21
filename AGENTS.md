@@ -15,14 +15,16 @@ These instructions apply to the entire project, including documentation and exam
 ## Project layout
 
 - [README.md](README.md) explains installation, configuration, and limitations for users. Keep the German examples in [examples](examples) up to date when the interface changes.
-- [__init__.py](components/git_tracker/__init__.py) selects automatic sensors, reconciles manual overrides and compares cached commits.
-- [catalog.py](components/git_tracker/catalog.py) resolves package, external and local sources and reads Git metadata.
-- [text_sensor.py](components/git_tracker/text_sensor.py) validates manual sensors, sets display names and generates the sensor and logging code.
-- [git_tracker.h](components/git_tracker/git_tracker.h) publishes the embedded value once at startup. [sensor.yaml](sensor.yaml) enables the sensor with its default settings.
+- [__init__.py](components/git_tracker/__init__.py) validates the top-level YAML and expands automatic sensors. [text_sensor.py](components/git_tracker/text_sensor.py) validates manual sensors and emits C++ code. [sensor.yaml](sensor.yaml) enables one default sensor.
+- [context.py](components/git_tracker/context.py) owns the single build context, the immutable plan and final ESPHome entity bindings. Keep all caches scoped to this build.
+- [catalog.py](components/git_tracker/catalog.py) isolates ESPHome source registries, selectors and cache paths. [git_repository.py](components/git_tracker/git_repository.py) owns all read-only Git operations through the provided command adapter.
+- [model.py](components/git_tracker/model.py), [tracking.py](components/git_tracker/tracking.py) and [reporting.py](components/git_tracker/reporting.py) hold immutable values, selection rules and log formatting. Keep these modules independent of ESPHome.
+- [git_tracker.h](components/git_tracker/git_tracker.h) publishes the embedded values and invokes the generated report callback.
+- Run `python -B -m unittest discover -s tests -v` from the repository root. Add policy tests under `tests/unit`, real repository and configuration checks under `tests/integration` and firmware checks under `tests/e2e`. See the README for isolated commands.
 
 ## Behavior to preserve
 
-- Read `HEAD` from each checkout that ESPHome uses. Keep the four `git_tracker.track` switches independent. By default enable packages and external Git components, and disable local repositories and the tracker itself. The sensor must never update the checkout or query the remote for its latest commit. Report a clear error if the source is missing or ambiguous.
+- Read `HEAD` from each checkout that ESPHome uses. Compare the actual commits even for a manual package sharing the tracker URL and ref. Retain both sensors and warn if the commits differ. Keep the four `git_tracker.track` switches independent. By default enable packages and external Git components, and disable local repositories and the tracker itself. The sensor must never update the checkout or query the remote for its latest commit. Report a clear error if the source is missing or ambiguous.
 - An explicit `source` takes precedence. During automatic selection, skip the component's own Git repository if another package source is available. Use the original URL and ref for the cache key.
 - Generate the default name from the full repository path, using `⁄` (U+2044) as the separator. Respect custom names and categories. The defaults are `diagnostic` and `mdi:git`. Keep credentials and local directory paths out of names and messages.
 - When updating ESPHome, check the internal functions that handle package sources, external components, and cache paths. Document the version you actually tested.

@@ -279,16 +279,32 @@ The component uses internal ESPHome functions. Testing covered ESPHome 2026.12.1
 
 See the examples for [automatic tracking](examples/tracking.yaml), [local loading](examples/beispiel.yaml), [shorthand syntax](examples/kurzform.yaml), [a Git component](examples/git.yaml), and [a Git package](examples/git-paket.yaml).
 
+## How Git Tracker builds the firmware
+
+ESPHome loads package and component checkouts before Git Tracker reads them. [SourceCatalog](components/git_tracker/catalog.py) maps the configuration to those checkouts and [GitRepository](components/git_tracker/git_repository.py) reads their revisions. Git Tracker keeps this state for one build.
+
+The [tracking rules](components/git_tracker/tracking.py) produce an immutable plan. They compare repository, ref and commit before merging sources, preserve manual sensor options and assign unique automatic names. The tracker itself participates in this comparison when enabled. Its own log line always identifies the code checkout when available.
+
+The [text sensor](components/git_tracker/text_sensor.py) embeds the planned hashes in the firmware. After ESPHome assigns the final sensor IDs, [reporting](components/git_tracker/reporting.py) formats a single version summary for the build log and the device startup log. The device only publishes the embedded values.
+
 ## Run the tests
 
 [GitHub Actions](.github/workflows/tests.yml) runs the full suite on every push to any branch or tag. It builds ESP32 firmware for `esp32dev` and runs the native host firmware on Linux. Tests compare the build and startup logs, read the sensors through the ESPHome API and check the values against local Git commits. No Home Assistant instance, hardware or repository secrets are required.
 
-To run the tests locally, use a Git checkout, Python 3.12 in a virtual environment, Git and a C++20 compiler. From the repository root, run
+You can run the selection, naming and reporting tests with Python 3.12 alone. The following command disables third-party packages and requires no ESPHome installation, Git executable or compiler.
+
+```bash
+python -B -S -m unittest discover -s tests/unit -t tests -v
+```
+
+To run the full suite locally, use a Git checkout, Python 3.12 in a virtual environment, Git and a C++20 compiler. From the repository root, run
 
 ```bash
 python -m pip install -r tests/requirements.txt
 python -B -m unittest discover -s tests -v
 ```
+
+To run one group separately, use `-s tests/integration -t tests` for Git and ESPHome configuration tests or `-s tests/e2e -t tests` for firmware, API and log checks.
 
 By default, the local ESP32 test checks generated C++ without downloading the ESP32 toolchain. To compile the firmware as in CI, allow ESPHome to download ESP-IDF and its tools and run
 

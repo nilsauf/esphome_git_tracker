@@ -1,137 +1,11 @@
-"""Integration checks with local Git packages and the actual ESPHome generator."""
+"""Validate tracking options and inspect ESPHome's generated C++."""
 
-import asyncio
-import os
-from pathlib import Path
 import shutil
-import socket
-import subprocess
-import tempfile
-import unittest
 
-import aioesphomeapi as api
-
-PROJECT = Path(__file__).resolve().parents[1]
+from support import CompilerTestCase, PROJECT, git
 
 
-def git(repo, *args):
-    return subprocess.check_output(
-        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
-         "-c", "commit.gpgsign=false", *args],
-        cwd=repo, text=True,
-    ).strip()
-
-
-async def read_sensors(port):
-    """Wait for startup and the initial state of every API text sensor."""
-    async with asyncio.timeout(15):
-        while True:
-            client = api.APIClient("127.0.0.1", port)
-            try:
-                await client.connect(login=True)
-                break
-            except api.APIConnectionError:
-                await asyncio.sleep(0.1)
-        try:
-            entities, _ = await client.list_entities_services()
-            sensors = [e for e in entities if isinstance(e, api.TextSensorInfo)]
-            pending = {e.key for e in sensors}
-            values = {}
-            ready = asyncio.Event()
-
-            def receive(state):
-                if isinstance(state, api.TextSensorState) and state.key in pending:
-                    values[state.key] = state.state
-                    pending.remove(state.key)
-                    if not pending:
-                        ready.set()
-
-            if pending:
-                client.subscribe_states(receive)
-                await ready.wait()
-            return [(e.name, e.entity_category, values[e.key]) for e in sensors]
-        finally:
-            await client.disconnect()
-
-
-class TrackingTest(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name).resolve()
-        shutil.copytree(PROJECT / "components", self.root / "components")
-
-        self.base = self.root / "base"
-        self.base.mkdir()
-        (self.base / "one.yaml").write_text("substitutions: {one: '1'}\n")
-        (self.base / "two.yaml").write_text("substitutions: {two: '2'}\n")
-        self.v1 = self.commit(self.base)
-        git(self.base, "tag", "v1")
-        git(self.base, "commit", "-qm", "Second version", "--allow-empty")
-        self.current = git(self.base, "rev-parse", "HEAD")
-
-        self.heating = self.root / "heating"
-        self.heating.mkdir()
-        (self.heating / "device.yaml").write_text(f"""\
-packages:
-  nested:
-    url: "{self.base.as_uri()}"
-    ref: main
-    files: [one.yaml]
-""")
-        self.heating_sha = self.commit(self.heating)
-        self.packages = f"""\
-packages:
-  heating:
-    url: "{self.heating.as_uri()}"
-    ref: main
-    files: [device.yaml]
-"""
-
-    def commit(self, repo):
-        git(repo, "init", "-qb", "main")
-        git(repo, "add", ".")
-        git(repo, "commit", "-qm", "Initial")
-        return git(repo, "rev-parse", "HEAD")
-
-    def generate(self, yaml, source="components", error=None, *, target="host:", build=False):
-        config = self.root / "device.yaml"
-        config.write_text(f"""\
-esphome:
-  name: auto-test
-  compile_process_limit: 4
-{target}
-logger:
-external_components:
-  - source: {source}
-    components: [git_tracker]
-{yaml}
-""")
-        command = ["esphome", "compile"]
-        if not build:
-            command.append("--only-generate")
-        run = subprocess.run(
-            [*command, str(config)],
-            cwd=self.root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            env={**os.environ, "ESPHOME_DATA_DIR": str(self.root / "data")},
-        )
-        if error:
-            self.assertNotEqual(run.returncode, 0)
-            self.assertIn(error, run.stdout)
-            return
-        self.assertEqual(run.returncode, 0, run.stdout)
-        cpp = (self.root / "data/build/auto-test/src/main.cpp").read_text()
-        return cpp, run.stdout
-
-    def component_repo(self, name):
-        repo = self.root / name
-        directory = repo / "components" / name
-        directory.mkdir(parents=True)
-        (directory / "__init__.py").write_text("CONFIG_SCHEMA = {}\n")
-        (repo / "common.yaml").write_text("substitutions: {example: '1'}\n")
-        sha = self.commit(repo)
-        return repo, sha
-
+class TrackingTest(CompilerTestCase):
     def test_independent_tracking_switches(self):
         external, external_sha = self.component_repo("external_driver")
         _, local_sha = self.component_repo("local_driver")
@@ -315,78 +189,6 @@ packages:
         self.assertIn(f'->set_commit("{expected}")', cpp)
         self.assertIn(f"({PROJECT.name} Git-Commit) = {expected}", log)
 
-    def test_esp32_firmware(self):
-        cpp, log = self.generate(
-            self.packages + "git_tracker:\n",
-            target="""\
-esp32:
-  board: esp32dev
-api:
-wifi:
-  ssid: "testnetwork"
-  password: 'examplepassword'""",
-            build=os.environ.get("GIT_TRACKER_BUILD_ESP32") == "1",
-        )
-        self.assertEqual(cpp.count("->set_commit("), 2)
-        for sha in [self.current, self.heating_sha]:
-            self.assertIn(f'->set_commit("{sha}")', cpp)
-            self.assertIn(sha, log)
-
-    def test_host_api_reports_actual_commits(self):
-        plugin = self.root / "plugin"
-        shutil.copytree(PROJECT / "components", plugin / "components")
-        component_sha = self.commit(plugin)
-        remote, remote_sha = self.component_repo("remote_driver")
-        local, local_sha = self.component_repo("local_driver")
-        (local / "common.yaml").write_text("# modified")
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        external = f"""\
-  - source: {{type: git, url: "{remote.as_uri()}", ref: main}}
-    components: [remote_driver]
-  - source: local_driver/components
-    components: [local_driver]
-"""
-        _, log = self.generate(external + self.packages + f"""\
-api:
-  port: {port}
-git_tracker:
-  track:
-    self: true
-    local_repositories: true
-text_sensor:
-  - platform: git_tracker
-    source: {{url: "{self.heating.as_uri()}", ref: main}}
-    name: My Heating
-    filters:
-      - lambda: return x.substr(0, 8);
-""", source=f'{{type: git, url: "{plugin.as_uri()}", ref: main}}', build=True)
-        program = self.root / "data/build/auto-test/.pioenvs/auto-test/program"
-        boot = self.root / "boot.log"
-        with boot.open("w") as stream, subprocess.Popen(
-            [program], cwd=self.root, stdout=stream, stderr=subprocess.STDOUT
-        ) as device:
-            try:
-                sensors = asyncio.run(read_sensors(port))
-            finally:
-                device.terminate()
-                try:
-                    device.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    device.kill()
-        for output in (log, boot.read_text()):
-            self.assertIn(f"Git Tracker [External] (remote_driver Git-Commit) = {remote_sha}  [remote_driver@main]", output)
-            self.assertIn(f"Git Tracker [Local] (local_driver Git-Commit) = {local_sha}  [local_driver@main, dirty]", output)
-        diagnostic = api.EntityCategory.DIAGNOSTIC
-        self.assertCountEqual(sensors, [
-            ("base Git-Commit", diagnostic, self.current),
-            ("My Heating", diagnostic, self.heating_sha[:8]),
-            ("plugin Git-Commit", diagnostic, component_sha),
-            ("remote_driver Git-Commit", diagnostic, remote_sha),
-            ("local_driver Git-Commit", diagnostic, local_sha),
-        ])
-
     def test_nested_duplicate_and_distinct_refs(self):
         cpp, log = self.generate(self.packages + "git_tracker:\n")
         self.assertEqual(cpp.count("->set_commit("), 2)
@@ -465,28 +267,6 @@ text_sensor:
             self.assertNotIn(latest, cpp)
             self.assertIn(f"Git Tracker v1 = {released}", log)
             self.assertEqual(cpp.count(f'->set_commit("{released}")'), int(bool(options)))
-
-    def shared_tracker(self):
-        plugin = self.root / "plugin"
-        shutil.copytree(PROJECT / "components", plugin / "components")
-        (plugin / "settings.yaml").write_text("substitutions: {setting: enabled}\n")
-        first = self.commit(plugin)
-        source = f'{{type: git, url: "{plugin.as_uri()}", ref: main}}'
-        config = f"""\
-packages:
-  settings:
-    url: "{plugin.as_uri()}"
-    ref: main
-    refresh: always
-    files: [settings.yaml]
-git_tracker:
-  track: {{self: true}}
-text_sensor:
-  - platform: git_tracker
-    name: My Package
-    source: {{url: "{plugin.as_uri()}", ref: main}}
-"""
-        return plugin, first, source, config
 
     def test_self_same_commit_keeps_manual_sensor(self):
         _, sha, source, config = self.shared_tracker()

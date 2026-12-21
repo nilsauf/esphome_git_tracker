@@ -3,8 +3,8 @@
 from dataclasses import FrozenInstanceError
 import unittest
 
-from components.git_tracker.model import Revision, Snapshot, Source, SourceKind
-from components.git_tracker.tracking import TrackOptions, create_tracking_plan
+from tracker_core.model import Revision, Snapshot, Source, SourceKind
+from tracker_core.tracking import TrackOptions, create_tracking_plan
 
 
 class PlanTest(unittest.TestCase):

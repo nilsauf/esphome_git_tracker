@@ -8,12 +8,14 @@ import subprocess
 import tempfile
 import unittest
 
+from support import PROJECT
+
 
 class BuildLogTest(unittest.TestCase):
     def test_build_and_boot_group_sensors_but_keep_refs_separate(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            shutil.copytree(Path(__file__).resolve().parents[1] / "components", root / "components")
+            shutil.copytree(PROJECT / "components", root / "components")
             repo = root / "heating"
             repo.mkdir()
 
@@ -37,7 +39,7 @@ class BuildLogTest(unittest.TestCase):
             # annotated tag, then test other refs and both local layouts below.
             plugin = root / "plugin"
             shutil.copytree(root / "components", plugin / "components")
-            shutil.copyfile(Path(__file__).resolve().parents[1] / "sensor.yaml", plugin / "sensor.yaml")
+            shutil.copyfile(PROJECT / "sensor.yaml", plugin / "sensor.yaml")
             git("init", "-q", "-b", "main", cwd=plugin)
             git("add", "components", "sensor.yaml", cwd=plugin)
             git("commit", "-qm", "Release", cwd=plugin)
