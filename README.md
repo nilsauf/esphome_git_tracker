@@ -1,6 +1,6 @@
-# ESPHome Package Commit
+# ESPHome Git Tracker
 
-Which version of your Git package is running on your device? The `package_commit` text sensor shows the full commit hash of the package repository in Home Assistant. ESPHome reads the hash from its local checkout when it generates the firmware. The device publishes the value at startup and needs no access to the Git server.
+Git Tracker shows the Git commits of your ESPHome packages, external components and local component repositories as diagnostic text sensors in Home Assistant. ESPHome reads each checkout when it generates the firmware. The device publishes the full commit hashes at startup without contacting a Git server.
 
 For `github://user/heating/common.yaml@main`, look for **user⁄heating Git-Commit** under **Diagnostics** on the device page. The hash identifies a commit in the entire repository. It can change even when `common.yaml` stays the same.
 
@@ -8,7 +8,7 @@ For `github://user/heating/common.yaml@main`, look for **user⁄heating Git-Comm
 
 You need a working device YAML file with the ESPHome API enabled and a package hosted in Git. The examples below are snippets for that file.
 
-1. Extract the ZIP. Copy the [components/package_commit](components/package_commit) directory and all its files into `/config/esphome/components/package_commit/`. This example assumes that your device YAML file is directly under `/config/esphome/`.
+1. Extract the ZIP. Copy the [components/git_tracker](components/git_tracker) directory and all its files into `/config/esphome/components/git_tracker/`. This example assumes that your device YAML file is directly under `/config/esphome/`.
 2. Open your device YAML file in ESPHome Device Builder. If you already use a Git package, keep its existing entry. Otherwise, replace `user/heating/common.yaml@main` with your package source.
 3. Add the entries below. For sections that already exist, merge in the missing entries so each top-level YAML key appears only once.
 
@@ -20,26 +20,54 @@ external_components:
   - source:
       type: local
       path: components
-    components: [package_commit]
+    components: [git_tracker]
 
-package_commit:
+git_tracker:
 ```
 
-Compile and install the firmware. Search the build log for `Package Commit`. After the device restarts, compare the ID in the log with the sensor value in Home Assistant. The configuration above displays the full hash in both places.
+Compile and install the firmware. Search the build log for `Git Tracker`. After the device restarts, compare the ID in the log with the sensor value in Home Assistant. The configuration above displays the full hash in both places.
+
+## Migrate from package_commit
+
+This release changes the component name and configuration. It does not accept the previous keys. Update the component code and the device YAML together.
+
+1. For a local installation, copy the complete `components/git_tracker/` directory. For a Git installation, point ESPHome at a revision containing the new directory. Update the repository URL only if its location changed.
+2. Change `components: [package_commit]` to `components: [git_tracker]` and each manual `platform: package_commit` to `platform: git_tracker`. If you import `sensor.yaml`, update that package to the same revision.
+3. Rename the top-level `package_commit:` section to `git_tracker:`. Move the tracking switches under `track:` using the table below. Keep `exclude:` alongside `track:`.
+
+| Previous key | New key under `git_tracker` |
+| --- | --- |
+| `track_all` | `track.packages` |
+| `track_external_components` | `track.external_components` |
+| `track_local_repositories` | `track.local_repositories` |
+| `include_self` | `track.self` |
+| `exclude` | `exclude` |
+
+**If you used `track_all: false`**, set both `packages: false` and `external_components: false` under `track:` to disable both. Previously the second setting inherited the first. Existing manual names and the naming format for repository sensors are unchanged.
 
 ## Track Git packages and external components
 
-The empty top-level `package_commit:` section enables automatic tracking. It creates diagnostic text sensors for Git packages, nested packages and Git sources under `external_components`. To keep the earlier package-only behavior, set `track_external_components: false`. Several YAML files from the same checkout share a sensor. If you add another Git package, its sensor appears after you build and install the new firmware.
+An empty `git_tracker:` section enables automatic tracking with the following defaults. All four switches are independent. You can omit any setting you want to keep at its default.
 
-To switch from the single-sensor setup, replace the bare `text_sensor` entry or the import of `sensor.yaml` with `package_commit:`. Keep your package sources and `external_components`. Existing configurations without the new top-level section retain their original behavior.
+```yaml
+git_tracker:
+  track:
+    packages: true
+    external_components: true
+    local_repositories: false
+    self: false
+  exclude: []
+```
 
-| Option | Default | Effect |
-| --- | --- | --- |
-| `track_all` | `true` | Automatically register Git packages. Also sets the default for external Git components. |
-| `track_external_components` | Same as `track_all` | Track ESPHome-managed Git sources under `external_components`. Set this to `true` with `track_all: false` to track external Git components without packages. |
-| `track_local_repositories` | `false` | Track Git repositories containing local components declared under `external_components`. Independent of the other two switches. |
-| `include_self` | `false` | Add a sensor for the commit of the component code itself. This works even if you load the component only through `external_components`. It requires an actual Git checkout. |
-| `exclude` | `[]` | Skip automatic sensors for matching repositories across all refs. Use an exact path such as `user/repo`, a full clone URL for a specific server, or the directory name for a local Git source. |
+| Option | Effect |
+| --- | --- |
+| `track.packages` | Track Git packages, including packages loaded by other packages. Several YAML files from one checkout share a sensor. |
+| `track.external_components` | Track ESPHome-managed Git sources under `external_components`. |
+| `track.local_repositories` | Track Git repositories containing local components declared under `external_components`. |
+| `track.self` | Add a sensor for the tracker itself. Requires a Git checkout. |
+| `exclude` | Skip automatic sensors for matching repositories across all refs. Use an exact path such as `user/repo`, a full clone URL for a specific server, or the directory name for a local Git source. |
+
+To switch from the single-sensor setup, replace the bare `text_sensor` entry or the import of `sensor.yaml` with `git_tracker:`. Keep your package sources and `external_components`. Build and install the firmware for new sensors to appear in Home Assistant.
 
 For example, the following configuration tracks all packages except `user/test-repo`. It also reports the component's own commit and gives the heating sensor a custom name.
 
@@ -50,17 +78,17 @@ packages:
   test: github://user/test-repo/test.yaml@main
 
 external_components:
-  - source: github://user/esphome-package-commit@main
-    components: [package_commit]
+  - source: github://user/esphome-git-tracker@main
+    components: [git_tracker]
 
-package_commit:
-  track_all: true
-  include_self: true
+git_tracker:
+  track:
+    self: true
   exclude:
     - user/test-repo
 
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: *heating
     name: "Heating firmware"
 ```
@@ -69,16 +97,18 @@ An explicit sensor for a source takes precedence over automatic generation, even
 
 If automatic names collide, the component adds the ref, then the host if needed. For example, two branches may appear as `user⁄base Git-Commit (main)` and `user⁄base Git-Commit (dev)`. Use explicit names to keep entity names stable when changing branches.
 
-The optional `include_self` sensor uses the actual tracker checkout, even if a package from that repository uses a different ref. Its commit still appears separately in the log.
+The optional `track.self` sensor uses the actual tracker checkout, even if a package from that repository uses a different ref. Its commit still appears separately in the log.
 
 ### Track external components and local repositories
 
 Keep your existing `external_components` entries. You can use this configuration even without any Git packages.
 
 ```yaml
-package_commit:
-  track_external_components: true
-  track_local_repositories: true
+git_tracker:
+  track:
+    packages: false
+    external_components: true
+    local_repositories: true
 ```
 
 ESPHome-managed Git sources include GitHub shorthand, other Git servers and `type: git` with a `file://` URL. The tracker reads the checkout that ESPHome already prepared. It never refreshes that checkout itself.
@@ -93,16 +123,16 @@ To override the name or filters, use a manual `text_sensor` with the same `sourc
 
 ## Check all tracked versions during the build and at startup
 
-During code generation, ESPHome prints one INFO summary for the component and all `package_commit` sensors. No extra YAML is required. For example, three sensors tracking two sources with a tagged component release produce a summary like this one.
+During code generation, ESPHome prints one INFO summary for the component and all `git_tracker` sensors. No extra YAML is required. For example, three sensors tracking two sources with a tagged component release produce a summary like this one.
 
 ```text
-INFO Package Commit: package_commit v1.2.3 = bd0bda0bdd3fc9f05c1f67ce0034d9153153cd30  [github.com/user/esphome-package-commit@v1.2.3]
-INFO Package Commit: tracked Git sources (2)
-INFO Package Commit (team⁄repo Git-Commit) = 91b4be230b0350eceb012c4795f304d983a5bdab  [git.example.org/team/repo@main]
-INFO Package Commit (Extras Git-Commit, Extras short) = 274ea83db16c5e118d8466ddb3ef468781012f46  [gitlab.com/user/repo@main]
+INFO Git Tracker v1.2.3 = bd0bda0bdd3fc9f05c1f67ce0034d9153153cd30  [github.com/user/esphome-git-tracker@v1.2.3]
+INFO Git Tracker: tracked Git sources (2)
+INFO Git Tracker [Package] (team⁄repo Git-Commit) = 91b4be230b0350eceb012c4795f304d983a5bdab  [git.example.org/team/repo@main]
+INFO Git Tracker [External] (Extras Git-Commit, Extras short) = 274ea83db16c5e118d8466ddb3ef468781012f46  [gitlab.com/user/repo@main]
 ```
 
-Each tracked checkout appears with its associated sensor names. Matching automatic sources share one line. Different branches or tags get separate lines. An omitted ref appears as `HEAD`. The log always shows the full commit embedded in the firmware, even when a sensor filter shortens the value in Home Assistant.
+Each line identifies the source as `[Package]`, `[External]` or `[Local]` and lists the associated sensor names. Matching automatic sources share one line. Different branches or tags get separate lines. An omitted ref appears as `HEAD`. The log always shows the full commit embedded in the firmware, even when a sensor filter shortens the value in Home Assistant.
 
 The first line identifies the component code loaded through `external_components`. It reports the full commit and, when available, a Git tag pointing directly at that commit. An explicitly fetched matching tag takes priority. An untagged commit shows only the hash and source. The component never fetches tags or infers a release from a branch name.
 
@@ -114,7 +144,7 @@ To see the summary without compiling the firmware, run `esphome compile --only-g
 
 ### Device startup log
 
-The device prints the same summary at INFO level under the `package_commit` tag during ESPHome's startup configuration dump. An API client can request another configuration dump after connecting. Each dump contains one summary, even if several sensors track the same source. The device uses the embedded values without contacting the Git server.
+The device prints the same summary at INFO level under the `git_tracker` tag during ESPHome's startup configuration dump. An API client can request another configuration dump after connecting. Each dump contains one summary, even if several sensors track the same source. The device uses the embedded values without contacting the Git server.
 
 If your device already has `logger:` enabled at INFO or a more verbose level, no changes are needed. Otherwise, add or adjust the top-level logger section.
 
@@ -127,16 +157,16 @@ With logging disabled or filtered to WARN or ERROR, the build log still includes
 
 ## Load the component directly from Git
 
-If you host this repository on a Git server, you can skip the local copy. Replace `user/esphome-package-commit` with your component repository. Its root must contain `components/package_commit/`. To use the package option, include [sensor.yaml](sensor.yaml) at the root as well.
+If you host this repository on a Git server, you can skip the local copy. Replace `user/esphome-git-tracker` with your component repository. Its root must contain `components/git_tracker/`. To use the package option, include [sensor.yaml](sensor.yaml) at the root as well.
 
 ### Configure the sensor yourself
 
-Replace only the `external_components` section in the quick start. Keep `package_commit:` for automatic tracking, or use individual sensors as described below.
+Replace only the `external_components` section in the quick start. Keep `git_tracker:` for automatic tracking, or use individual sensors as described below.
 
 ```yaml
 external_components:
-  - source: github://user/esphome-package-commit@main
-    components: [package_commit]
+  - source: github://user/esphome-git-tracker@main
+    components: [git_tracker]
 ```
 
 ### Load one sensor through sensor.yaml
@@ -146,11 +176,11 @@ This example loads the sensor as a package. Omit the separate `text_sensor` entr
 ```yaml
 packages:
   common: github://user/heating/common.yaml@main
-  commit_sensor: github://user/esphome-package-commit/sensor.yaml@main
+  commit_sensor: github://user/esphome-git-tracker/sensor.yaml@main
 
 external_components:
-  - source: github://user/esphome-package-commit@main
-    components: [package_commit]
+  - source: github://user/esphome-git-tracker@main
+    components: [git_tracker]
 ```
 
 ### Use your own Git server
@@ -164,7 +194,7 @@ packages:
     ref: main
     files: [common.yaml]
   commit_sensor:
-    url: &sensor_url https://git.example.org/team/esphome-package-commit.git
+    url: &sensor_url https://git.example.org/team/esphome-git-tracker.git
     ref: main
     files: [sensor.yaml]
 
@@ -173,14 +203,14 @@ external_components:
       type: git
       url: *sensor_url
       ref: main
-    components: [package_commit]
+    components: [git_tracker]
 ```
 
 For private repositories, configure authentication for each Git source in ESPHome using local `!secret` entries. The text sensor itself needs no credentials.
 
 ## Select a package manually
 
-You can still configure `text_sensor` entries without adding the top-level `package_commit:` section. The following selection rules apply to each individual sensor when its `source` is omitted.
+You can still configure `text_sensor` entries without adding the top-level `git_tracker:` section. The following selection rules apply to each individual sensor when its `source` is omitted.
 
 | Git packages loaded | Automatic selection |
 | --- | --- |
@@ -200,9 +230,9 @@ packages:
   extras: &extras gitlab://user/repo/extras.yaml@main
 
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: *heating
-  - platform: package_commit
+  - platform: git_tracker
     source: *extras
     name: "Extras Git-Commit"
 ```
@@ -224,7 +254,7 @@ To use a custom name and display the first 12 characters of the hash, add this o
 
 ```yaml
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     name: "Firmware version"
     filters:
       - lambda: return x.substr(0, 12);
@@ -247,7 +277,7 @@ ESPHome caches packages and external components separately. To check for updates
 
 The component uses internal ESPHome functions. Testing covered ESPHome 2026.12.1 with local Git repositories, a native host build, and ESP32 code generation. Testing in the Home Assistant add-on and on physical hardware is still pending.
 
-See the examples for [automatic tracking](examples/track-all.yaml), [local loading](examples/beispiel.yaml), [shorthand syntax](examples/kurzform.yaml), [a Git component](examples/git.yaml), and [a Git package](examples/git-paket.yaml).
+See the examples for [automatic tracking](examples/tracking.yaml), [local loading](examples/beispiel.yaml), [shorthand syntax](examples/kurzform.yaml), [a Git component](examples/git.yaml), and [a Git package](examples/git-paket.yaml).
 
 ## Run the tests
 
@@ -263,5 +293,5 @@ python -B -m unittest discover -s tests -v
 By default, the local ESP32 test checks generated C++ without downloading the ESP32 toolchain. To compile the firmware as in CI, allow ESPHome to download ESP-IDF and its tools and run
 
 ```bash
-PACKAGE_COMMIT_BUILD_ESP32=1 python -B -m unittest discover -s tests -v
+GIT_TRACKER_BUILD_ESP32=1 python -B -m unittest discover -s tests -v
 ```

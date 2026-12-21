@@ -26,5 +26,5 @@ jobs:
 
       - name: Run integration tests and compile ESP32 firmware
         env:
-          PACKAGE_COMMIT_BUILD_ESP32: "1"
+          GIT_TRACKER_BUILD_ESP32: "1"
         run: python -B -m unittest discover -s tests -v

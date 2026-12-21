@@ -54,7 +54,7 @@ async def read_sensors(port):
             await client.disconnect()
 
 
-class TrackAllTest(unittest.TestCase):
+class TrackingTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -104,7 +104,7 @@ esphome:
 logger:
 external_components:
   - source: {source}
-    components: [package_commit]
+    components: [git_tracker]
 {yaml}
 """)
         command = ["esphome", "compile"]
@@ -132,6 +132,39 @@ external_components:
         sha = self.commit(repo)
         return repo, sha
 
+    def test_independent_tracking_switches(self):
+        external, external_sha = self.component_repo("external_driver")
+        _, local_sha = self.component_repo("local_driver")
+        yaml = f"""\
+  - source: {{type: git, url: "{external.as_uri()}", ref: main}}
+    components: [external_driver]
+  - source: local_driver/components
+    components: [local_driver]
+""" + self.packages + "git_tracker:\n"
+        packages = {self.current, self.heating_sha}
+        for options, expected in [
+            ("", packages | {external_sha}),
+            ("  track: {}", packages | {external_sha}),
+            ("  track: {packages: false}", {external_sha}),
+            ("  track: {external_components: false}", packages),
+            ("  track: {local_repositories: true}", packages | {external_sha, local_sha}),
+            ("  track: {packages: false, external_components: false, local_repositories: true}",
+             {local_sha}),
+            ("  track: {packages: false, external_components: false}", set()),
+            ("  track: {packages: false}\n  exclude: [external_driver]", set()),
+        ]:
+            with self.subTest(options=options):
+                cpp, _ = self.generate(yaml + options)
+                self.assertEqual(cpp.count("->set_commit("), len(expected))
+                for sha in expected:
+                    self.assertIn(f'->set_commit("{sha}")', cpp)
+
+    def test_reject_flat_tracking_options(self):
+        for option in ["track_all", "track_external_components", "track_local_repositories",
+                       "include_self"]:
+            with self.subTest(option=option):
+                self.generate(self.packages + f"git_tracker:\n  {option}: true\n", error=option)
+
     def test_external_only_manual_and_excluded(self):
         repo, sha = self.component_repo("display_driver")
         git(repo, "tag", "v2")
@@ -139,23 +172,24 @@ external_components:
   - source: &display {{type: git, url: "{repo.as_uri()}", ref: v2}}
     components: [display_driver]
 """
-        cpp, log = self.generate(external + "package_commit:\n")
+        cpp, log = self.generate(external + "git_tracker:\n")
         self.assertEqual(cpp.count("->set_commit("), 1)
         self.assertIn(f"(display_driver Git-Commit) = {sha}", log)
-        self.assertIn("[display_driver@v2, external_components, tag v2]", log)
+        self.assertIn("[display_driver@v2, tag v2]", log)
         self.assertNotIn(str(self.root), "\n".join(
-            line for line in log.splitlines() if "Package Commit" in line
+            line for line in log.splitlines() if "Git Tracker" in line
         ))
-        for options in ["exclude: [display_driver]", "track_external_components: false",
-                        "track_all: false"]:
-            cpp, _ = self.generate(external + self.packages + "package_commit:\n  " + options)
+        for options in ["exclude: [display_driver]", "track: {external_components: false}",
+                        "track: {packages: false, external_components: false}"]:
+            cpp, _ = self.generate(external + self.packages + "git_tracker:\n  " + options)
             self.assertNotIn(sha, cpp)
         cpp, log = self.generate(external + self.packages + """\
-package_commit:
-  track_all: false
-  track_external_components: true
+git_tracker:
+  track:
+    packages: false
+    external_components: true
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: *display
     name: Display version
     entity_category: config
@@ -175,24 +209,24 @@ text_sensor:
   - source: plain
     components: [untracked_driver]
 """
-        cpp, _ = self.generate(local + self.packages + "package_commit:\n")
+        cpp, _ = self.generate(local + self.packages + "git_tracker:\n")
         self.assertNotIn(sha, cpp)
-        config = local + "package_commit:\n  track_local_repositories: true\n"
+        config = local + "git_tracker:\n  track: {local_repositories: true}\n"
         cpp, log = self.generate(config)
         self.assertEqual(cpp.count("->set_commit("), 1)
-        self.assertIn(f"(local_driver Git-Commit) = {sha}  [local_driver@main, local]", log)
+        self.assertIn(f"(local_driver Git-Commit) = {sha}  [local_driver@main]", log)
         (repo / "components/local_driver/__init__.py").write_text("# changed\n")
         cpp, log = self.generate(config)
-        self.assertIn("[local_driver@main, local, dirty]", log)
+        self.assertIn("[local_driver@main, dirty]", log)
         self.assertIn(f'->set_commit("{sha}")', cpp)
         self.assertNotIn(str(self.root), "\n".join(
-            line for line in log.splitlines() if "Package Commit" in line
+            line for line in log.splitlines() if "Git Tracker" in line
         ))
         cpp, _ = self.generate(config + "  exclude: [local_driver]\n")
         self.assertNotIn(sha, cpp)
         cpp, log = self.generate(config + """\
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: *driver
     name: Local version
 """)
@@ -200,7 +234,7 @@ text_sensor:
         self.assertIn(f"(Local version) = {sha}", log)
         self.generate(local + """\
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: {type: local, path: plain}
 """, error="Keine externe Komponente mit Git-Checkout")
 
@@ -215,8 +249,8 @@ text_sensor:
         config = """\
   - source: components
     components: [driver_a]
-package_commit:
-  track_local_repositories: true
+git_tracker:
+  track: {local_repositories: true}
 """
         cpp, _ = self.generate(config)
         self.assertIn(commits["driver_a"], cpp)
@@ -224,7 +258,7 @@ package_commit:
         config = config.replace("[driver_a]", "[driver_a, driver_b]")
         cpp, log = self.generate(config + """\
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: {type: local, path: components/driver_a}
     name: My Driver
 """)
@@ -244,14 +278,14 @@ packages:
     ref: main
     refresh: always
     files: [common.yaml]
-package_commit:
+git_tracker:
 """
         cpp, log = self.generate(yaml)
         self.assertEqual(cpp.count("->set_commit("), 1)
-        self.assertIn(f"= {first}  [shared_driver@main, packages + external_components]", log)
+        self.assertIn(f"Git Tracker [Package + External] (shared_driver Git-Commit) = {first}  [shared_driver@main]", log)
         manual = """\
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: *driver
     name: Driver
 """
@@ -283,7 +317,7 @@ packages:
 
     def test_esp32_firmware(self):
         cpp, log = self.generate(
-            self.packages + "package_commit:\n",
+            self.packages + "git_tracker:\n",
             target="""\
 esp32:
   board: esp32dev
@@ -291,7 +325,7 @@ api:
 wifi:
   ssid: "testnetwork"
   password: 'examplepassword'""",
-            build=os.environ.get("PACKAGE_COMMIT_BUILD_ESP32") == "1",
+            build=os.environ.get("GIT_TRACKER_BUILD_ESP32") == "1",
         )
         self.assertEqual(cpp.count("->set_commit("), 2)
         for sha in [self.current, self.heating_sha]:
@@ -317,11 +351,12 @@ wifi:
         _, log = self.generate(external + self.packages + f"""\
 api:
   port: {port}
-package_commit:
-  include_self: true
-  track_local_repositories: true
+git_tracker:
+  track:
+    self: true
+    local_repositories: true
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: {{url: "{self.heating.as_uri()}", ref: main}}
     name: My Heating
     filters:
@@ -341,8 +376,8 @@ text_sensor:
                 except subprocess.TimeoutExpired:
                     device.kill()
         for output in (log, boot.read_text()):
-            self.assertIn(f"{remote_sha}  [remote_driver@main, external_components]", output)
-            self.assertIn(f"{local_sha}  [local_driver@main, local, dirty]", output)
+            self.assertIn(f"Git Tracker [External] (remote_driver Git-Commit) = {remote_sha}  [remote_driver@main]", output)
+            self.assertIn(f"Git Tracker [Local] (local_driver Git-Commit) = {local_sha}  [local_driver@main, dirty]", output)
         diagnostic = api.EntityCategory.DIAGNOSTIC
         self.assertCountEqual(sensors, [
             ("base Git-Commit", diagnostic, self.current),
@@ -353,7 +388,7 @@ text_sensor:
         ])
 
     def test_nested_duplicate_and_distinct_refs(self):
-        cpp, log = self.generate(self.packages + "package_commit:\n")
+        cpp, log = self.generate(self.packages + "git_tracker:\n")
         self.assertEqual(cpp.count("->set_commit("), 2)
         self.assertIn(f"(base Git-Commit) = {self.current}", log)
         self.assertIn(f"(heating Git-Commit) = {self.heating_sha}", log)
@@ -366,8 +401,8 @@ text_sensor:
     url: "{self.base.as_uri()}"
     ref: v1
     files: [one.yaml]
-package_commit:
-  track_all: true
+git_tracker:
+  track: {{packages: true}}
 """
         cpp, log = self.generate(multiple)
         self.assertEqual(cpp.count("->set_commit("), 3)
@@ -376,7 +411,7 @@ package_commit:
         self.assertIn("tracked Git sources (3)", log)
         cpp, log = self.generate(multiple + f"""\
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: {{url: "{self.base.as_uri()}", ref: v1}}
     entity_category: config
 """)
@@ -387,22 +422,22 @@ text_sensor:
     def test_manual_precedence_and_filtering(self):
         manual = f"""\
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: {{url: "{self.heating.as_uri()}", ref: main}}
     name: My Heating
     entity_category: config
     filters:
       - lambda: return x.substr(0, 8);
 """
-        for sections in ["package_commit:\n" + manual, manual + "package_commit:\n"]:
+        for sections in ["git_tracker:\n" + manual, manual + "git_tracker:\n"]:
             cpp, log = self.generate(self.packages + sections)
             self.assertEqual(cpp.count("->set_commit("), 2)
             self.assertIn(f"(My Heating) = {self.heating_sha}", log)
             self.assertIn("category:config", cpp)
             self.assertIn("x.substr(0, 8)", cpp)
-        for option in ["track_all: false", "exclude: [base, heating]",
+        for option in ["track: {packages: false}", "exclude: [base, heating]",
                        f'exclude: ["{self.base.as_uri()}"]']:
-            cpp, log = self.generate(self.packages + f"package_commit:\n  {option}\n" + manual)
+            cpp, log = self.generate(self.packages + f"git_tracker:\n  {option}\n" + manual)
             self.assertEqual(cpp.count("->set_commit("), 1)
             self.assertIn(f"(My Heating) = {self.heating_sha}", log)
             self.assertNotIn(self.current, cpp)
@@ -423,17 +458,17 @@ text_sensor:
     ref: main
     files: [settings.yaml]
 """
-        for options, count in [("", 2), ("include_self: true", 3),
-                               ("include_self: true\n  track_all: false", 1)]:
-            cpp, log = self.generate(packages + "package_commit:\n  " + options, src)
+        for options, count in [("", 2), ("track: {self: true}", 3),
+                               ("track: {self: true, packages: false, external_components: false}", 1)]:
+            cpp, log = self.generate(packages + "git_tracker:\n  " + options, src)
             self.assertEqual(cpp.count("->set_commit("), count)
             self.assertNotIn(latest, cpp)
-            self.assertIn(f"package_commit v1 = {released}", log)
+            self.assertIn(f"Git Tracker v1 = {released}", log)
             self.assertEqual(cpp.count(f'->set_commit("{released}")'), int(bool(options)))
 
     def test_clear_errors(self):
-        self.generate("package_commit:", error="Keine Git-Pakete")
-        self.generate(self.packages + "package_commit:\n  include_self: true",
-                      error="include_self benötigt")
-        self.generate(self.packages + "text_sensor:\n  - platform: package_commit",
+        self.generate("git_tracker:", error="Keine Git-Pakete")
+        self.generate(self.packages + "git_tracker:\n  track: {self: true}",
+                      error="track.self benötigt")
+        self.generate(self.packages + "text_sensor:\n  - platform: git_tracker",
                       error="erkennt 2 Git-Paketquellen")

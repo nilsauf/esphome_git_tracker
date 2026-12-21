@@ -15,14 +15,14 @@ These instructions apply to the entire project, including documentation and exam
 ## Project layout
 
 - [README.md](README.md) explains installation, configuration, and limitations for users. Keep the German examples in [examples](examples) up to date when the interface changes.
-- [__init__.py](components/package_commit/__init__.py) selects automatic sensors, reconciles manual overrides and compares cached commits.
-- [sources.py](components/package_commit/sources.py) resolves package, external and local sources and reads Git metadata.
-- [text_sensor.py](components/package_commit/text_sensor.py) validates manual sensors, sets display names and generates the sensor and logging code.
-- [package_commit.h](components/package_commit/package_commit.h) publishes the embedded value once at startup. [sensor.yaml](sensor.yaml) enables the sensor with its default settings.
+- [__init__.py](components/git_tracker/__init__.py) selects automatic sensors, reconciles manual overrides and compares cached commits.
+- [sources.py](components/git_tracker/sources.py) resolves package, external and local sources and reads Git metadata.
+- [text_sensor.py](components/git_tracker/text_sensor.py) validates manual sensors, sets display names and generates the sensor and logging code.
+- [git_tracker.h](components/git_tracker/git_tracker.h) publishes the embedded value once at startup. [sensor.yaml](sensor.yaml) enables the sensor with its default settings.
 
 ## Behavior to preserve
 
-- Read `HEAD` from the package checkout that ESPHome uses. The sensor must never update the checkout or query the remote for its latest commit. Report a clear error if the source is missing or ambiguous.
+- Read `HEAD` from each checkout that ESPHome uses. Keep the four `git_tracker.track` switches independent. By default enable packages and external Git components, and disable local repositories and the tracker itself. The sensor must never update the checkout or query the remote for its latest commit. Report a clear error if the source is missing or ambiguous.
 - An explicit `source` takes precedence. During automatic selection, skip the component's own Git repository if another package source is available. Use the original URL and ref for the cache key.
 - Generate the default name from the full repository path, using `⁄` (U+2044) as the separator. Respect custom names and categories. The defaults are `diagnostic` and `mdi:git`. Keep credentials and local directory paths out of names and messages.
 - When updating ESPHome, check the internal functions that handle package sources, external components, and cache paths. Document the version you actually tested.
@@ -38,7 +38,7 @@ expected=$(git rev-parse HEAD)
 cp -R components "$work/components"
 cat > "$work/test.yaml" <<YAML
 esphome:
-  name: package-commit-test
+  name: git-tracker-test
 host:
 logger:
 packages:
@@ -49,12 +49,12 @@ external_components:
   - source:
       type: local
       path: components
-    components: [package_commit]
+    components: [git_tracker]
 YAML
 export ESPHOME_DATA_DIR="$work/data"
 esphome config "$work/test.yaml"
 esphome compile --only-generate "$work/test.yaml" > "$work/build.log" 2>&1
-grep -F "Package Commit (" "$work/build.log" | grep -F "$expected"
+grep -F "Git Tracker [Package] (" "$work/build.log" | grep -F "$expected"
 ```
 
 For C++ changes, also compile the host configuration without `--only-generate`. For source selection, test with two independent repositories at different commits. Check detection of the component's own repository, explicit selection, and the error for ambiguous sources. For name generation, cover subgroups, long UTF-8 names, and manual overrides. Use local test sources for example URLs. In the handoff, distinguish configuration validation, code generation, compilation, and tests on physical devices.

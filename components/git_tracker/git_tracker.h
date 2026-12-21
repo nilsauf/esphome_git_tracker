@@ -3,8 +3,8 @@
 #include "esphome/core/log.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 
-namespace esphome::package_commit {
-class PackageCommitSensor final : public text_sensor::TextSensor, public Component {
+namespace esphome::git_tracker {
+class GitCommitSensor final : public text_sensor::TextSensor, public Component {
  public:
   using LogVersions = void (*)();
 
@@ -20,4 +20,4 @@ class PackageCommitSensor final : public text_sensor::TextSensor, public Compone
   const char *commit_{""};
   LogVersions log_versions_{nullptr};
 };
-}  // namespace esphome::package_commit
+}  // namespace esphome::git_tracker

@@ -69,17 +69,17 @@ external_components:
       type: git
       url: "{plugin.as_uri()}"
       ref: v1.2.3
-    components: [package_commit]
+    components: [git_tracker]
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     name: Latest
     source: {{url: *repo}}
-  - platform: package_commit
+  - platform: git_tracker
     name: Short
     source: {{url: *repo}}
     filters:
       - lambda: return x.substr(0, 8);
-  - platform: package_commit
+  - platform: git_tracker
     name: Release
     source: {{url: *repo, ref: v1}}
 """)
@@ -89,11 +89,11 @@ text_sensor:
                 cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stdout)
-            lines = [line for line in result.stdout.splitlines() if "Package Commit" in line]
+            lines = [line for line in result.stdout.splitlines() if "Git Tracker" in line]
             self.assertEqual(len(lines), 4, lines)
-            self.assertIn(f"package_commit v1.2.3 = {released}  [plugin@v1.2.3]", lines[0])
+            self.assertIn(f"Git Tracker v1.2.3 = {released}  [plugin@v1.2.3]", lines[0])
             self.assertIn("tracked Git sources (2)", lines[1])
-            self.assertIn(f"(Latest, Short) = {second}  [heating@HEAD]", lines[2])
+            self.assertIn(f"Git Tracker [Package] (Latest, Short) = {second}  [heating@HEAD]", lines[2])
             self.assertIn(f"(Release) = {first}  [heating@v1]", lines[3])
             self.assertNotIn(str(root), "\n".join(lines))
 
@@ -112,8 +112,8 @@ text_sensor:
                     self.fail(f"Host firmware exited during startup: {output}")
 
             output = re.sub(r"\x1b\[[0-9;]*m", "", output)
-            boot = [line for line in output.splitlines() if "[I][package_commit:" in line]
-            expected = [line[line.index("Package Commit"):] for line in lines]
+            boot = [line for line in output.splitlines() if "[I][git_tracker:" in line]
+            expected = [line[line.index("Git Tracker"):] for line in lines]
             self.assertEqual([line.split("]: ", 1)[-1] for line in boot], expected, output)
 
             for source, expected_version in [
@@ -134,7 +134,7 @@ text_sensor:
     files: [sensor.yaml]
 """
                     else:
-                        sensor = "text_sensor:\n  - platform: package_commit\n"
+                        sensor = "text_sensor:\n  - platform: git_tracker\n"
                     config.write_text(f"""\
 esphome:
   name: log-test
@@ -145,13 +145,13 @@ packages:
     files: [common.yaml]
 {sensor}external_components:
   - source: {source}
-    components: [package_commit]
+    components: [git_tracker]
 """)
                     output = subprocess.check_output(
                         ["esphome", "compile", "--only-generate", str(config)],
                         env={**os.environ, "ESPHOME_DATA_DIR": str(root / "data")},
                         cwd=root, stderr=subprocess.STDOUT, text=True,
                     )
-                    self.assertIn(f"Package Commit: package_commit {expected_version}", output)
+                    self.assertIn(f"Git Tracker {expected_version}", output)
                     self.assertIn("tracked Git sources (1)", output)
                     self.assertIn(f"(heating Git-Commit) = {second}", output)

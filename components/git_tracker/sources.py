@@ -54,7 +54,7 @@ def _component_origin():
         return None
     component_dir = Path(__file__).resolve().parent
     for origin in external_components.get_sources():
-        if (Path(origin.components_dir) / "package_commit").resolve() == component_dir:
+        if (Path(origin.components_dir) / "git_tracker").resolve() == component_dir:
             return origin
     return None
 
@@ -111,9 +111,9 @@ def _exact_tag(repo, sha, ref):
 
 def component_revision():
     """Use one component snapshot for the optional sensor and both logs."""
-    if "package_commit_revision" not in CORE.data:
-        CORE.data["package_commit_revision"] = _read_component_revision()
-    return CORE.data["package_commit_revision"]
+    if "git_tracker_revision" not in CORE.data:
+        CORE.data["git_tracker_revision"] = _read_component_revision()
+    return CORE.data["git_tracker_revision"]
 
 
 def _read_component_revision():
@@ -128,7 +128,7 @@ def _read_component_revision():
         if not managed:
             # A folder copied into an unrelated configuration repo must not
             # inherit its commit. Require the tracked layout of this project.
-            files = ["components/package_commit/text_sensor.py", "sensor.yaml"]
+            files = ["components/git_tracker/text_sensor.py", "sensor.yaml"]
             tracked = git.run_git_command(
                 ["git", "ls-tree", "--name-only", sha, "--", *files], git_dir=repo
             )
@@ -189,7 +189,7 @@ def _local_components(directory, index):
         if isinstance(allowed, str):
             allowed = [allowed]
         paths = (directory / name for name in allowed)
-    cache = CORE.data.setdefault("package_commit_local", {})
+    cache = CORE.data.setdefault("git_tracker_local", {})
     for path in paths:
         module = path.resolve()
         if module == Path(__file__).resolve().parent:
@@ -225,7 +225,7 @@ def resolve_source(source):
         candidates = _prefer_other_packages({(s.url, s.ref) for s in loaded})
         if len(candidates) != 1:
             raise EsphomeError(
-                f"package_commit erkennt {len(candidates)} Git-Paketquellen. "
+                f"git_tracker erkennt {len(candidates)} Git-Paketquellen. "
                 "Genau eine Quelle erforderlich oder source mit url und ggf. ref angeben."
             )
         return Source(*next(iter(candidates)))
@@ -289,7 +289,7 @@ def _read_revision(source):
 
 def revision(source):
     """Compare and publish the same snapshot even with manual overrides."""
-    cache = CORE.data.setdefault("package_commit_snapshots", {})
+    cache = CORE.data.setdefault("git_tracker_snapshots", {})
     if source not in cache:
         try:
             cache[source] = _read_revision(source)

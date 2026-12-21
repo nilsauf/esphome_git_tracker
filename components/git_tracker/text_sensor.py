@@ -24,8 +24,8 @@ from esphome.cpp_generator import LambdaExpression
 from . import sources
 
 _LOGGER = logging.getLogger(__name__)
-PackageCommitSensor = cg.esphome_ns.namespace("package_commit").class_(
-    "PackageCommitSensor", text_sensor.TextSensor, cg.Component
+GitCommitSensor = cg.esphome_ns.namespace("git_tracker").class_(
+    "GitCommitSensor", text_sensor.TextSensor, cg.Component
 )
 
 # Keep Git credentials out of manual sensor declarations.
@@ -80,7 +80,7 @@ def _default_name(config):
 CONFIG_SCHEMA = cv.All(
     _default_name,
     text_sensor.text_sensor_schema(
-        PackageCommitSensor, icon="mdi:git", entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+        GitCommitSensor, icon="mdi:git", entity_category=ENTITY_CATEGORY_DIAGNOSTIC
     )
     .extend({cv.Optional(CONF_SOURCE): SOURCE_SCHEMA})
     .extend(cv.COMPONENT_SCHEMA),
@@ -95,24 +95,25 @@ async def _log_versions(versions, reporter_id):
     def report(fmt, *args):
         _LOGGER.info(fmt, *args)
         # Keep names and refs as string arguments, never part of a printf format.
-        statement = cg.statement(cg.global_ns.ESP_LOGI("package_commit", fmt, *args))
+        statement = cg.statement(cg.global_ns.ESP_LOGI("git_tracker", fmt, *args))
         statements.append(str(statement))
 
     revision = sources.component_revision()
     if revision:
         sha, tag, source = revision
         version = f" {tag}" if tag else ""
-        report("Package Commit: package_commit%s = %s  [%s]", version, sha, source)
+        report("Git Tracker%s = %s  [%s]", version, sha, source)
     else:
-        report("Package Commit: package_commit (Git metadata unavailable)")
+        report("Git Tracker (Git metadata unavailable)")
     # The component already has its own line, including when exposed as a sensor.
-    report("Package Commit: tracked Git sources (%d)", len(versions) - int(None in versions))
+    report("Git Tracker: tracked Git sources (%d)", len(versions) - int(None in versions))
+    labels = {"packages": "Package", "external_components": "External", "local": "Local"}
     for key, (sha, names) in versions.items():
         if key is None:
             continue
-        group = CORE.data.get("package_commit_groups", {}).get(key, [key])
-        kinds = list(dict.fromkeys(item.kind for item in group))
-        details = [] if kinds == ["packages"] else [" + ".join(kinds)]
+        group = CORE.data.get("git_tracker_groups", {}).get(key, [key])
+        kinds = " + ".join(dict.fromkeys(labels[item.kind] for item in group))
+        details = []
         snapshots = [sources.revision(item) for item in group]
         tag = next((snap.tag for snap in snapshots if snap.tag), None)
         if tag:
@@ -121,8 +122,8 @@ async def _log_versions(versions, reporter_id):
             details.append("dirty")
         label = f"{sources._log_repository(key.url)}@{key.ref or 'HEAD'}"
         report(
-            "Package Commit (%s) = %s  [%s]",
-            ", ".join(names), sha, ", ".join([label, *details]),
+            "Git Tracker [%s] (%s) = %s  [%s]",
+            kinds, ", ".join(names), sha, ", ".join([label, *details]),
         )
     if CONF_LOGGER in CORE.config:
         # Only the first sensor reports the complete list, once per config dump.
@@ -137,7 +138,7 @@ async def to_code(config):
 
 async def register_sensor(config, key):
     # CORE.data is reset per build. Duplicate sensors share the same HEAD snapshot.
-    versions = CORE.data.setdefault("package_commit", {})
+    versions = CORE.data.setdefault("git_tracker", {})
     if not versions:
         CORE.add_job(_log_versions, versions, config[CONF_ID])
     if key not in versions:

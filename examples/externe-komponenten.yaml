@@ -1,7 +1,7 @@
 # Quellen, Git-Refs und Komponentennamen an dein Projekt anpassen.
 external_components:
-  - source: github://user/esphome-package-commit@main
-    components: [package_commit]
+  - source: github://user/esphome-git-tracker@main
+    components: [git_tracker]
   - source: &display
       type: git
       url: https://git.example.org/team/display.git
@@ -13,16 +13,18 @@ external_components:
     components: [local_driver]
 
 # Funktioniert auch ohne packages. Der lokale Treiber braucht ein Git-Repository.
-package_commit:
-  track_external_components: true
-  track_local_repositories: true
-  include_self: false
+git_tracker:
+  track:
+    packages: false
+    external_components: true
+    local_repositories: true
+    self: false
 
 # Optional. Ohne diese Einträge werden beide Namen automatisch vergeben.
 text_sensor:
-  - platform: package_commit
+  - platform: git_tracker
     source: *display
     name: "Display Git-Commit"
-  - platform: package_commit
+  - platform: git_tracker
     source: *lokal
     name: "Lokaler Treiber Git-Commit"
