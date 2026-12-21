@@ -28,7 +28,7 @@ text_sensor:
 
 Compile and install the firmware. Search the build log for `Package Commit`. After the device restarts, compare the ID in the log with the sensor value in Home Assistant. The configuration above displays the full hash in both places.
 
-## Check all tracked versions in the build log
+## Check all tracked versions during the build and at startup
 
 During code generation, ESPHome prints one INFO summary for all `package_commit` sensors. No extra YAML is required. For example, three sensors tracking two sources produce a summary like this one.
 
@@ -41,6 +41,19 @@ INFO Package Commit (Extras Git-Commit, Extras short) = 274ea83db16c5e118d8466dd
 Each repository URL and ref combination appears once, with all associated sensor names. Different branches or tags get separate lines. An omitted ref appears as `HEAD`. The log always shows the full commit embedded in the firmware, even when a sensor filter shortens the value in Home Assistant.
 
 The summary covers only sources selected by a sensor. It omits URL credentials, query strings, and parent directories of local repositories. To see the summary without compiling the firmware, run `esphome compile --only-generate device.yaml` with your device file.
+
+### Device startup log
+
+The device prints the same summary at INFO level under the `package_commit` tag during ESPHome's startup configuration dump. An API client can request another configuration dump after connecting. Each dump contains one summary, even if several sensors track the same source. The device uses the embedded values without contacting the Git server.
+
+If your device already has `logger:` enabled at INFO or a more verbose level, no changes are needed. Otherwise, add or adjust the top-level logger section.
+
+```yaml
+logger:
+  level: INFO
+```
+
+With logging disabled or filtered to WARN or ERROR, the build log still includes the summary and the sensors still publish their values. If a long line is cut off, increase `tx_buffer_size` under `logger`.
 
 ## Load the component directly from Git
 

@@ -1,7 +1,8 @@
-"""Run with python -B -m unittest discover -s tests, with ESPHome and Git installed."""
+"""Run with python -B -m unittest discover -s tests, ESPHome, Git and a host compiler."""
 
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -9,7 +10,7 @@ import unittest
 
 
 class BuildLogTest(unittest.TestCase):
-    def test_summary_groups_sensors_but_keeps_refs_separate(self):
+    def test_build_and_boot_group_sensors_but_keep_refs_separate(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             shutil.copytree(Path(__file__).resolve().parents[1] / "components", root / "components")
@@ -36,7 +37,10 @@ class BuildLogTest(unittest.TestCase):
             config.write_text(f"""\
 esphome:
   name: log-test
+  compile_process_limit: 4
 host:
+logger:
+  level: INFO
 packages:
   latest:
     url: &repo "{repo.as_uri()}"
@@ -62,7 +66,7 @@ text_sensor:
     source: {{url: *repo, ref: v1}}
 """)
             result = subprocess.run(
-                ["esphome", "compile", "--only-generate", str(config)],
+                ["esphome", "compile", str(config)],
                 env={**os.environ, "ESPHOME_DATA_DIR": str(root / "data")},
                 cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
@@ -73,3 +77,22 @@ text_sensor:
             self.assertIn(f"(Latest, Short) = {second}  [heating@HEAD]", lines[1])
             self.assertIn(f"(Release) = {first}  [heating@v1]", lines[2])
             self.assertNotIn(str(root), "\n".join(lines))
+
+            # Run the generated firmware locally. The ESPHome loop runs indefinitely.
+            program = root / "data/build/log-test/.pioenvs/log-test/program"
+            with subprocess.Popen(
+                [str(program)], cwd=root, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True,
+            ) as device:
+                try:
+                    output, _ = device.communicate(timeout=2)
+                except subprocess.TimeoutExpired:
+                    device.terminate()
+                    output, _ = device.communicate(timeout=5)
+                else:
+                    self.fail(f"Host firmware exited during startup: {output}")
+
+            output = re.sub(r"\x1b\[[0-9;]*m", "", output)
+            boot = [line for line in output.splitlines() if "[I][package_commit:" in line]
+            expected = [line[line.index("Package Commit"):] for line in lines]
+            self.assertEqual([line.split("]: ", 1)[-1] for line in boot], expected, output)

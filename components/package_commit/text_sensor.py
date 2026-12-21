@@ -11,6 +11,7 @@ from esphome import git
 from esphome.components import external_components, packages, text_sensor
 from esphome.const import (
     CONF_ID,
+    CONF_LOGGER,
     CONF_NAME,
     CONF_REF,
     CONF_SOURCE,
@@ -19,6 +20,7 @@ from esphome.const import (
 )
 from esphome.core import CORE, EsphomeError, coroutine_with_priority
 from esphome.coroutine import CoroPriority
+from esphome.cpp_generator import LambdaExpression
 
 _LOGGER = logging.getLogger(__name__)
 PackageCommitSensor = cg.esphome_ns.namespace("package_commit").class_(
@@ -164,14 +166,27 @@ def _log_repository(url):
 
 
 @coroutine_with_priority(CoroPriority.FINAL)
-async def _log_versions(versions):
-    """Report each tracked checkout once after all sensors have registered."""
-    _LOGGER.info("Package Commit: tracked Git sources (%d)", len(versions))
+async def _log_versions(versions, reporter_id):
+    """Share the same summary between the build log and ESPHome's config dump."""
+    statements = []
+
+    def report(fmt, *args):
+        _LOGGER.info(fmt, *args)
+        # Keep names and refs as string arguments, never part of a printf format.
+        statement = cg.statement(cg.global_ns.ESP_LOGI("package_commit", fmt, *args))
+        statements.append(str(statement))
+
+    report("Package Commit: tracked Git sources (%d)", len(versions))
     for (url, ref), (sha, names) in versions.items():
-        _LOGGER.info(
+        report(
             "Package Commit (%s) = %s  [%s@%s]",
             ", ".join(names), sha, _log_repository(url), ref or "HEAD",
         )
+    if CONF_LOGGER in CORE.config:
+        # Only the first sensor reports the complete list, once per config dump.
+        reporter = await cg.get_variable(reporter_id)
+        callback = LambdaExpression(["\n".join(statements)], [], capture="")
+        cg.add(reporter.set_log_versions(callback))
 
 
 async def to_code(config):
@@ -179,7 +194,7 @@ async def to_code(config):
     versions = CORE.data.setdefault("package_commit", {})
     key = resolve_source(config.get(CONF_SOURCE))
     if not versions:
-        CORE.add_job(_log_versions, versions)
+        CORE.add_job(_log_versions, versions, config[CONF_ID])
     if key not in versions:
         versions[key] = (read_commit(*key), [])
     sha, names = versions[key]
