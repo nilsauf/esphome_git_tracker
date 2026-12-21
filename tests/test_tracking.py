@@ -466,6 +466,66 @@ text_sensor:
             self.assertIn(f"Git Tracker v1 = {released}", log)
             self.assertEqual(cpp.count(f'->set_commit("{released}")'), int(bool(options)))
 
+    def shared_tracker(self):
+        plugin = self.root / "plugin"
+        shutil.copytree(PROJECT / "components", plugin / "components")
+        (plugin / "settings.yaml").write_text("substitutions: {setting: enabled}\n")
+        first = self.commit(plugin)
+        source = f'{{type: git, url: "{plugin.as_uri()}", ref: main}}'
+        config = f"""\
+packages:
+  settings:
+    url: "{plugin.as_uri()}"
+    ref: main
+    refresh: always
+    files: [settings.yaml]
+git_tracker:
+  track: {{self: true}}
+text_sensor:
+  - platform: git_tracker
+    name: My Package
+    source: {{url: "{plugin.as_uri()}", ref: main}}
+"""
+        return plugin, first, source, config
+
+    def test_self_same_commit_keeps_manual_sensor(self):
+        _, sha, source, config = self.shared_tracker()
+        cpp, log = self.generate(config, source)
+        self.assertEqual(cpp.count("->set_commit("), 1)
+        self.assertIn(f"(My Package) = {sha}", log)
+        self.assertIn(f"Git Tracker = {sha}", log)
+        self.assertNotIn("Unterschiedliche Commits", log)
+
+    def test_excluded_tracker_still_logs_its_revision(self):
+        _, sha, source, _ = self.shared_tracker()
+        cpp, log = self.generate(self.packages + """\
+git_tracker:
+  track: {self: true}
+  exclude: [plugin]
+""", source)
+        self.assertIn(f"Git Tracker = {sha}", log)
+        self.assertNotIn(f'->set_commit("{sha}")', cpp)
+        self.assertEqual(cpp.count("->set_commit("), 2)
+
+    def test_duplicate_manual_entries_keep_names_and_filters(self):
+        cpp, log = self.generate(self.packages + f"""\
+git_tracker:
+  exclude: [base]
+text_sensor:
+  - platform: git_tracker
+    name: Heating long
+    source: &repo {{url: "{self.heating.as_uri()}", ref: main}}
+  - platform: git_tracker
+    name: Heating short
+    source: *repo
+    filters:
+      - lambda: return x.substr(0, 7);
+""")
+        self.assertEqual(cpp.count(f'->set_commit("{self.heating_sha}")'), 2)
+        self.assertIn("x.substr(0, 7)", cpp)
+        self.assertIn("tracked Git sources (1)", log)
+        self.assertIn(f"(Heating long, Heating short) = {self.heating_sha}", log)
+
     def test_clear_errors(self):
         self.generate("git_tracker:", error="Keine Git-Pakete")
         self.generate(self.packages + "git_tracker:\n  track: {self: true}",
