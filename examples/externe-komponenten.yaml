@@ -2,12 +2,12 @@
 external_components:
   - source: github://nilsauf/esphome_git_tracker@main
     components: [git_tracker]
-  - source: &display
+  - source:
       type: git
       url: https://git.example.org/team/display.git
       ref: main
     components: [display_driver]
-  - source: &lokal
+  - source:
       type: local
       path: meine-treiber/components
     components: [local_driver]
@@ -19,12 +19,3 @@ git_tracker:
     external_components: true
     local_repositories: true
     self: false
-
-# Optional. Ohne diese Einträge werden beide Namen automatisch vergeben.
-text_sensor:
-  - platform: git_tracker
-    source: *display
-    name: "Display Git-Commit"
-  - platform: git_tracker
-    source: *lokal
-    name: "Lokaler Treiber Git-Commit"

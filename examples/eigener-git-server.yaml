@@ -1,3 +1,4 @@
+# Ein Git-Paket in Langform. URL, Branch und Dateinamen anpassen.
 packages:
   common:
     url: https://git.example.org/team/repo.git
@@ -5,10 +6,7 @@ packages:
     files: [common.yaml]
 
 external_components:
-  - source:
-      type: local
-      path: components
+  - source: github://nilsauf/esphome_git_tracker@main
     components: [git_tracker]
 
-text_sensor:
-  - platform: git_tracker
+git_tracker:

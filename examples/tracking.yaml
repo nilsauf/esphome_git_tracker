@@ -1,6 +1,6 @@
 # Besitzer, Repository-Namen und YAML-Pfade an dein Projekt anpassen.
 packages:
-  heizung: &heizung github://user/heizung/common.yaml@main
+  heizung: github://user/heizung/common.yaml@main
   basis: github://user/basis/common.yaml@main
   test: github://user/test-repo/test.yaml@main
 
@@ -8,7 +8,7 @@ external_components:
   - source: github://nilsauf/esphome_git_tracker@main
     components: [git_tracker]
 
-# Für alle Standardwerte genügt die leere Zeile "git_tracker:".
+# Heizung, Basis und Git Tracker erhalten je einen Sensor. Das Testpaket bleibt geladen.
 git_tracker:
   track:
     packages: true
@@ -17,9 +17,3 @@ git_tracker:
     self: true
   exclude:
     - user/test-repo
-
-# Dieser Eintrag ersetzt den automatisch erzeugten Sensor für die Heizung.
-text_sensor:
-  - platform: git_tracker
-    source: *heizung
-    name: "Heizung Firmware"

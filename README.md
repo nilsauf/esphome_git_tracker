@@ -94,7 +94,7 @@ The optional `track.self` sensor uses the actual tracker checkout, even if a pac
 
 ### Track external components and local repositories
 
-Keep your existing `external_components` entries. You can use this configuration even without any Git packages.
+Keep your existing `external_components` entries. The [external components example](examples/externe-komponenten.yaml) tracks a remote driver and a local checkout without any Git packages.
 
 ```yaml
 git_tracker:
@@ -112,7 +112,7 @@ If a local checkout has staged or unstaged changes to tracked files anywhere in 
 
 **Shared repositories.** ESPHome keeps separate caches for packages and external components. For the same repository and ref, identical commits share an automatic sensor. If the checkouts differ, the build warns and creates separate sensors labeled `[packages]` and `[external_components]`. Different refs retain their own sensors.
 
-To override the name or filters, use a manual `text_sensor` with the same `source`. A GitHub component shorthand without a YAML filename or a block with `type: git`, `url` and optional `ref` selects the external checkout. An untyped URL and ref selects the package first. For a local source, use `type: local` and `path`. If one directory contains multiple repositories, specify the module subdirectory. See the [complete example](examples/externe-komponenten.yaml).
+To override the name or filters, use a manual `text_sensor` with the same `source`. A GitHub component shorthand without a YAML filename or a block with `type: git`, `url` and optional `ref` selects the external checkout. An untyped URL and ref selects the package first. For a local source, use `type: local` and `path`. If one directory contains multiple repositories, specify the module subdirectory.
 
 ## Check all tracked versions during the build and at startup
 
@@ -221,7 +221,7 @@ text_sensor:
     name: "Extras Git-Commit"
 ```
 
-In the long form, `source` contains only `url` and an optional `ref`. Match the package values exactly, including any `.git` suffix. If the package omits `ref`, omit it from the sensor too. The [multiple sources example](examples/mehrere.yaml) shows both URL and shorthand syntax.
+In the long form, `source` contains only `url` and an optional `ref`. Match the package values exactly, including any `.git` suffix. If the package omits `ref`, omit it from the sensor too.
 
 When identifying its own repository automatically, the component ignores the branch or tag. For this comparison, it treats HTTP(S) URLs with and without a trailing `.git` as equivalent. Different protocols or server aliases can prevent a match.
 
@@ -261,7 +261,18 @@ The GitHub setup follows the `main` branch when ESPHome refreshes its checkout. 
 
 The component uses internal ESPHome functions. Testing covered ESPHome 2026.12.1 with local Git repositories, a native host build, and ESP32 code generation. Testing in the Home Assistant add-on and on physical hardware is still pending.
 
-See the examples for [automatic tracking](examples/tracking.yaml), [a single package sensor](examples/git.yaml), [local loading](examples/beispiel.yaml), and [shorthand syntax](examples/kurzform.yaml).
+## Examples
+
+Each snippet loads Git Tracker from GitHub and enables automatic tracking with `git_tracker:`. Add the snippet to your device YAML and replace the sample package and driver sources with your own.
+
+| Example | When to use it |
+| --- | --- |
+| [Single GitHub package](examples/git.yaml) | Get started with one package and the default settings. |
+| [Long-form package URL](examples/eigener-git-server.yaml) | Load a single package from another Git server. |
+| [Two files, one sensor](examples/kurzform.yaml) | Load two YAML files from the same repository and branch. |
+| [Multiple package sources](examples/mehrere.yaml) | Get a sensor for each of two repositories using a full URL and GitLab shorthand. |
+| [Tracking options](examples/tracking.yaml) | Include Git Tracker itself and exclude one package repository. |
+| [External and local components](examples/externe-komponenten.yaml) | Track one driver from a Git server and another from a local checkout without using packages. |
 
 ## How Git Tracker builds the firmware
 

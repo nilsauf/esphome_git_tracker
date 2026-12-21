@@ -1,12 +1,10 @@
+# Zwei Dateien aus demselben Git-Checkout teilen sich einen Sensor.
 packages:
-  common: &common_source github://user/repo/common.yaml@main
+  common: github://user/repo/common.yaml@main
+  netzwerk: github://user/repo/network.yaml@main
 
 external_components:
-  - source:
-      type: local
-      path: components
+  - source: github://nilsauf/esphome_git_tracker@main
     components: [git_tracker]
 
-text_sensor:
-  - platform: git_tracker
-    source: *common_source
+git_tracker:

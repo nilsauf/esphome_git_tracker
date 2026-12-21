@@ -1,22 +1,13 @@
+# Git Tracker erzeugt automatisch je einen Sensor für die beiden Repositories.
 packages:
   common:
-    url: &common_url https://git.example.org/team/repo.git
-    ref: &common_ref main
+    url: https://git.example.org/team/repo.git
+    ref: main
     files: [common.yaml]
-  extras: &extras_source gitlab://user/repo/extras.yaml@main
+  extras: gitlab://user/repo/extras.yaml@main
 
 external_components:
-  - source:
-      type: local
-      path: components
+  - source: github://nilsauf/esphome_git_tracker@main
     components: [git_tracker]
 
-text_sensor:
-  - platform: git_tracker
-    source:
-      url: *common_url
-      ref: *common_ref
-
-  - platform: git_tracker
-    name: "Extras Git-Commit"
-    source: *extras_source
+git_tracker:
