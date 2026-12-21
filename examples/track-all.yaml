@@ -1,0 +1,22 @@
+# Besitzer, Repository-Namen und YAML-Pfade an dein Projekt anpassen.
+packages:
+  heizung: &heizung github://user/heizung/common.yaml@main
+  basis: github://user/basis/common.yaml@main
+  test: github://user/test-repo/test.yaml@main
+
+external_components:
+  - source: github://user/esphome-package-commit@main
+    components: [package_commit]
+
+# Für alle Standardwerte genügt die leere Zeile "package_commit:".
+package_commit:
+  track_all: true
+  include_self: true
+  exclude:
+    - user/test-repo
+
+# Dieser Eintrag ersetzt den automatisch erzeugten Sensor für die Heizung.
+text_sensor:
+  - platform: package_commit
+    source: *heizung
+    name: "Heizung Firmware"

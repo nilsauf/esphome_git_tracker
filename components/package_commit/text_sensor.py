@@ -195,7 +195,14 @@ def _exact_tag(repo, sha, ref):
     return tags[0] if tags else None
 
 
-def _component_revision():
+def component_revision():
+    """Use one component snapshot for the optional sensor and both logs."""
+    if "package_commit_revision" not in CORE.data:
+        CORE.data["package_commit_revision"] = _read_component_revision()
+    return CORE.data["package_commit_revision"]
+
+
+def _read_component_revision():
     """Read the component checkout independently of the selected package refs."""
     origin = _component_origin()
     managed = getattr(origin, "repo_dir", None)
@@ -237,15 +244,19 @@ async def _log_versions(versions, reporter_id):
         statement = cg.statement(cg.global_ns.ESP_LOGI("package_commit", fmt, *args))
         statements.append(str(statement))
 
-    revision = _component_revision()
+    revision = component_revision()
     if revision:
         sha, tag, source = revision
         version = f" {tag}" if tag else ""
         report("Package Commit: package_commit%s = %s  [%s]", version, sha, source)
     else:
         report("Package Commit: package_commit (Git metadata unavailable)")
-    report("Package Commit: tracked Git sources (%d)", len(versions))
-    for (url, ref), (sha, names) in versions.items():
+    # The component already has its own line, including when exposed as a sensor.
+    report("Package Commit: tracked Git sources (%d)", len(versions) - int(None in versions))
+    for key, (sha, names) in versions.items():
+        if key is None:
+            continue
+        url, ref = key
         report(
             "Package Commit (%s) = %s  [%s@%s]",
             ", ".join(names), sha, _log_repository(url), ref or "HEAD",
@@ -258,13 +269,17 @@ async def _log_versions(versions, reporter_id):
 
 
 async def to_code(config):
+    await register_sensor(config, resolve_source(config.get(CONF_SOURCE)))
+
+
+async def register_sensor(config, key):
     # CORE.data is reset per build. Duplicate sensors share the same HEAD snapshot.
     versions = CORE.data.setdefault("package_commit", {})
-    key = resolve_source(config.get(CONF_SOURCE))
     if not versions:
         CORE.add_job(_log_versions, versions, config[CONF_ID])
     if key not in versions:
-        versions[key] = (read_commit(*key), [])
+        sha = component_revision()[0] if key is None else read_commit(*key)
+        versions[key] = (sha, [])
     sha, names = versions[key]
     names.append(config[CONF_NAME] or str(config[CONF_ID]))
     var = await text_sensor.new_text_sensor(config)

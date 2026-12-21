@@ -22,11 +22,52 @@ external_components:
       path: components
     components: [package_commit]
 
-text_sensor:
-  - platform: package_commit
+package_commit:
 ```
 
 Compile and install the firmware. Search the build log for `Package Commit`. After the device restarts, compare the ID in the log with the sensor value in Home Assistant. The configuration above displays the full hash in both places.
+
+## Track all Git packages
+
+The empty top-level `package_commit:` section enables automatic tracking. It creates a diagnostic text sensor for each distinct package URL and Git ref, including packages loaded by other packages. Several YAML files from the same checkout share a sensor. If you add another Git package, its sensor appears after you build and install the new firmware.
+
+To switch from the single-sensor setup, replace the bare `text_sensor` entry or the import of `sensor.yaml` with `package_commit:`. Keep your package sources and `external_components`. Existing configurations without the new top-level section retain their original behavior.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `track_all` | `true` | Automatically register Git packages. Set to `false` to keep just manual sensors and any requested component sensor. |
+| `include_self` | `false` | Add a sensor for the commit of the component code itself. This works even if you load the component only through `external_components`. It requires an actual Git checkout. |
+| `exclude` | `[]` | Skip automatic sensors for matching repositories across all refs. Use an exact path such as `user/repo`, a full clone URL for a specific server, or the directory name for a local Git source. |
+
+For example, the following configuration tracks all packages except `user/test-repo`. It also reports the component's own commit and gives the heating sensor a custom name.
+
+```yaml
+packages:
+  heating: &heating github://user/heating/common.yaml@main
+  base: github://user/base/common.yaml@main
+  test: github://user/test-repo/test.yaml@main
+
+external_components:
+  - source: github://user/esphome-package-commit@main
+    components: [package_commit]
+
+package_commit:
+  track_all: true
+  include_self: true
+  exclude:
+    - user/test-repo
+
+text_sensor:
+  - platform: package_commit
+    source: *heating
+    name: "Heating firmware"
+```
+
+An explicit sensor for a package takes precedence over automatic generation, even if its repository is excluded. Its name, icon, category and filters still apply. Use `source` to identify the package when several are loaded. The exclusion list only affects sensor generation. ESPHome still loads the packages.
+
+If automatic names collide, the component adds the ref, then the host if needed. For example, two branches may appear as `user⁄base Git-Commit (main)` and `user⁄base Git-Commit (dev)`. Use explicit names to keep entity names stable when changing branches.
+
+The automatic list covers Git sources loaded through `packages`. It ignores local `!include` files and other external components. The optional component sensor uses the actual code checkout, even if a package from that repository uses a different ref. Its commit still appears separately in the log.
 
 ## Check all tracked versions during the build and at startup
 
@@ -68,7 +109,7 @@ If you host this repository on a Git server, you can skip the local copy. Replac
 
 ### Configure the sensor yourself
 
-Replace only the `external_components` section in the quick start. You can then customize the entry under `text_sensor`.
+Replace only the `external_components` section in the quick start. Keep `package_commit:` for automatic tracking, or use individual sensors as described below.
 
 ```yaml
 external_components:
@@ -76,7 +117,7 @@ external_components:
     components: [package_commit]
 ```
 
-### Use the default settings
+### Load one sensor through sensor.yaml
 
 This example loads the sensor as a package. Omit the separate `text_sensor` entry. The sensor automatically selects `user/heating`.
 
@@ -115,7 +156,9 @@ external_components:
 
 For private repositories, configure authentication for each Git source in ESPHome using local `!secret` entries. The text sensor itself needs no credentials.
 
-## Select a package
+## Select a package manually
+
+You can still configure `text_sensor` entries without adding the top-level `package_commit:` section. The following selection rules apply to each individual sensor when its `source` is omitted.
 
 | Git packages loaded | Automatic selection |
 | --- | --- |
@@ -155,7 +198,7 @@ When identifying its own repository automatically, the component ignores the bra
 | `icon` | `mdi:git` | Changes the icon. |
 | `filters` | None | Changes the published text. |
 
-To use a custom name and display the first 12 characters of the hash, replace the sensor entry in the quick start with the following snippet.
+To use a custom name and display the first 12 characters of the hash, add this override to the single-package quick start.
 
 ```yaml
 text_sensor:
@@ -182,4 +225,4 @@ ESPHome caches packages and external components separately. To check for updates
 
 The component uses internal ESPHome functions. Testing covered ESPHome 2026.12.1 with local Git repositories, a native host build, and ESP32 code generation. Testing in the Home Assistant add-on and on physical hardware is still pending.
 
-See the examples for [local loading](examples/beispiel.yaml), [shorthand syntax](examples/kurzform.yaml), [a Git component](examples/git.yaml), and [a Git package](examples/git-paket.yaml).
+See the examples for [automatic tracking](examples/track-all.yaml), [local loading](examples/beispiel.yaml), [shorthand syntax](examples/kurzform.yaml), [a Git component](examples/git.yaml), and [a Git package](examples/git-paket.yaml).
