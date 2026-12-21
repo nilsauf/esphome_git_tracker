@@ -21,6 +21,10 @@ class Source:
     repo: Path | None = None
 
     @property
+    def local_tracker(self):
+        return self.kind == SourceKind.SELF and self.url == self.repo.as_uri()
+
+    @property
     def identity(self):
         return repository_id(self.url), self.ref
 

@@ -2,7 +2,6 @@
 
 from collections import Counter
 import logging
-from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import esphome.config_validation as cv
@@ -46,14 +45,14 @@ def _excluded(url, rules):
     )
 
 
-def _auto_names(selected, origin, manual_names):
+def _auto_names(selected, manual_names):
     """Disambiguate branches, tags and identically named repos on different hosts."""
     counts = Counter(selected.values())
     counts.update(manual_names)
     names = {}
     for key, name in selected.items():
         if counts[name] > 1:
-            ref = (key.ref if key else getattr(origin, "ref", None)) or "HEAD"
+            ref = key.ref or "HEAD"
             name += " (" + ref.replace("/", "⁄") + ")"
         names[key] = name
     counts = Counter(names.values())
@@ -61,8 +60,7 @@ def _auto_names(selected, origin, manual_names):
     used = set(manual_names)
     for key, name in names.items():
         if counts[name] > 1:
-            url = key.url if key else getattr(origin, "url", None)
-            host = urlsplit(url or "").netloc.rpartition("@")[2]
+            host = urlsplit(key.url).netloc.rpartition("@")[2]
             name += f" [{host or 'local'}]"
         base = name
         number = 2
@@ -110,7 +108,8 @@ def _select(manual, candidates):
             key = items[0]
             aliases[key] = items
             if key not in manual:
-                name = sensor._repository_sensor_name(key.url)
+                name = ("git_tracker Git-Commit" if key.local_tracker
+                        else sensor._repository_sensor_name(key.url))
                 if conflict:
                     name += f" [{key.kind}]"
                 selected[key] = name
@@ -122,11 +121,10 @@ def _expand(config):
     overrides = list(_manual_sensors())
     manual = [key for key, _ in overrides]
     manual_names = [name for _, name in overrides if isinstance(name, str)]
+    tracker = sources.tracker_snapshot()
     origin = sources._component_origin()
-    own = origin.url if origin else None
+    own = tracker.source.url if tracker else getattr(origin, "url", None)
     own_id = repository_id(own) if own else None
-    if not own and sources.component_revision():
-        own_id = repository_id(Path(__file__).resolve().parents[2].as_uri())
 
     try:
         available = list(_automatic_sources(track))
@@ -135,18 +133,14 @@ def _expand(config):
             if repository_id(item.url) != own_id
             and not _excluded(item.url, config["exclude"])
         ]
+        if track["self"] and not (own and _excluded(own, config["exclude"])):
+            if tracker is None:
+                raise cv.Invalid("track.self benötigt die Komponente als Git-Checkout.")
+            if not any(item.identity == tracker.source.identity for item in manual):
+                candidates.append(tracker.source)
         selected = _select(manual, candidates)
     except EsphomeError as exc:
         raise cv.Invalid(str(exc)) from exc
-
-    # None denotes the actual component checkout, never the package cache.
-    if track["self"] and not (own and _excluded(own, config["exclude"])):
-        if not any(item.url == own and item.ref == origin.ref for item in manual):
-            if sources.component_revision() is None:
-                raise cv.Invalid("track.self benötigt die Komponente als Git-Checkout.")
-            selected[None] = (
-                sensor._repository_sensor_name(own) if own else "git_tracker Git-Commit"
-            )
 
     if any(track.values()) and not selected and not manual:
         if (
@@ -162,7 +156,7 @@ def _expand(config):
     CORE.data["git_tracker_auto_sources"] = list(selected)
     config["sensors"] = [
         sensor.CONFIG_SCHEMA({CONF_NAME: name})
-        for name in _auto_names(selected, origin, manual_names)
+        for name in _auto_names(selected, manual_names)
     ]
     return config
 

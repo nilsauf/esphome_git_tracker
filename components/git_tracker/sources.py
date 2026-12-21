@@ -81,14 +81,14 @@ def _exact_tag(repo, sha, ref):
     return tags[0] if tags else None
 
 
-def component_revision():
+def tracker_snapshot():
     """Use one component snapshot for the optional sensor and both logs."""
     if "git_tracker_revision" not in CORE.data:
-        CORE.data["git_tracker_revision"] = _read_component_revision()
+        CORE.data["git_tracker_revision"] = _read_tracker_snapshot()
     return CORE.data["git_tracker_revision"]
 
 
-def _read_component_revision():
+def _read_tracker_snapshot():
     """Read the component checkout independently of the selected package refs."""
     origin = _component_origin()
     managed = getattr(origin, "repo_dir", None)
@@ -259,6 +259,8 @@ def _read_revision(source):
 
 def revision(source):
     """Compare and publish the same snapshot even with manual overrides."""
+    if source.kind == SourceKind.SELF:
+        return tracker_snapshot().revision
     cache = CORE.data.setdefault("git_tracker_snapshots", {})
     if source not in cache:
         try:

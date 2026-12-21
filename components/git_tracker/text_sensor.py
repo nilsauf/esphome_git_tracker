@@ -22,6 +22,7 @@ from esphome.coroutine import CoroPriority
 from esphome.cpp_generator import LambdaExpression
 
 from . import sources
+from .model import SourceKind
 
 _LOGGER = logging.getLogger(__name__)
 GitCommitSensor = cg.esphome_ns.namespace("git_tracker").class_(
@@ -98,22 +99,22 @@ async def _log_versions(versions, reporter_id):
         statement = cg.statement(cg.global_ns.ESP_LOGI("git_tracker", fmt, *args))
         statements.append(str(statement))
 
-    revision = sources.component_revision()
-    if revision:
-        sha, tag = revision.revision.sha, revision.revision.tag
-        origin = sources._component_origin()
+    tracker = sources.tracker_snapshot()
+    if tracker:
+        sha, tag = tracker.revision.sha, tracker.revision.tag
+        origin = tracker.source
         source = "local checkout"
-        if origin and origin.url:
+        if not origin.local_tracker:
             source = f"{sources._log_repository(origin.url)}@{origin.ref or 'HEAD'}"
         version = f" {tag}" if tag else ""
         report("Git Tracker%s = %s  [%s]", version, sha, source)
     else:
         report("Git Tracker (Git metadata unavailable)")
     # The component already has its own line, including when exposed as a sensor.
-    report("Git Tracker: tracked Git sources (%d)", len(versions) - int(None in versions))
+    report("Git Tracker: tracked Git sources (%d)", sum(key.kind != SourceKind.SELF for key in versions))
     labels = {"packages": "Package", "external_components": "External", "local": "Local"}
     for key, (sha, names) in versions.items():
-        if key is None:
+        if key.kind == SourceKind.SELF:
             continue
         group = CORE.data.get("git_tracker_groups", {}).get(key, [key])
         kinds = " + ".join(dict.fromkeys(labels[item.kind] for item in group))
@@ -146,7 +147,7 @@ async def register_sensor(config, key):
     if not versions:
         CORE.add_job(_log_versions, versions, config[CONF_ID])
     if key not in versions:
-        sha = sources.component_revision().revision.sha if key is None else sources.revision(key).sha
+        sha = sources.revision(key).sha
         versions[key] = (sha, [])
     sha, names = versions[key]
     names.append(config[CONF_NAME] or str(config[CONF_ID]))
