@@ -97,7 +97,7 @@ An explicit sensor for a source takes precedence over automatic generation, even
 
 If automatic names collide, the component adds the ref, then the host if needed. For example, two branches may appear as `user⁄base Git-Commit (main)` and `user⁄base Git-Commit (dev)`. Use explicit names to keep entity names stable when changing branches.
 
-The optional `track.self` sensor uses the actual tracker checkout, even if a package from that repository uses a different ref. Its commit still appears separately in the log.
+The optional `track.self` sensor uses the actual tracker checkout, even if a package from that repository uses a different ref. Its commit still appears separately in the log. When a manual package sensor uses the same repository and ref, it replaces the tracker sensor only if both checkouts have the same commit. Otherwise the build warns and keeps both sensors.
 
 ### Track external components and local repositories
 

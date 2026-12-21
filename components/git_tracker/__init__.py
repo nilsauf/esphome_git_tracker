@@ -136,8 +136,8 @@ def _expand(config):
         if track["self"] and not (own and _excluded(own, config["exclude"])):
             if tracker is None:
                 raise cv.Invalid("track.self benötigt die Komponente als Git-Checkout.")
-            if not any(item.identity == tracker.source.identity for item in manual):
-                candidates.append(tracker.source)
+            # Compare actual HEADs in _select even for the same URL and ref.
+            candidates.append(tracker.source)
         selected = _select(manual, candidates)
     except EsphomeError as exc:
         raise cv.Invalid(str(exc)) from exc

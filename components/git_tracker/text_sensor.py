@@ -117,6 +117,8 @@ async def _log_versions(versions, reporter_id):
         if key.kind == SourceKind.SELF:
             continue
         group = CORE.data.get("git_tracker_groups", {}).get(key, [key])
+        # The tracker already has its own line, including on a shared commit.
+        group = [item for item in group if item.kind != SourceKind.SELF]
         kinds = " + ".join(dict.fromkeys(labels[item.kind] for item in group))
         details = []
         snapshots = [sources.revision(item) for item in group]

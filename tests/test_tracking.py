@@ -496,6 +496,20 @@ text_sensor:
         self.assertIn(f"Git Tracker = {sha}", log)
         self.assertNotIn("Unterschiedliche Commits", log)
 
+    def test_self_keeps_distinct_cached_revision_with_manual_package(self):
+        plugin, first, source, config = self.shared_tracker()
+        self.generate(config, source)
+        # Only the package refreshes. The tracker code stays on its first checkout.
+        git(plugin, "commit", "-qm", "Package update", "--allow-empty")
+        second = git(plugin, "rev-parse", "HEAD")
+        cpp, log = self.generate(config, source)
+        self.assertIn("Unterschiedliche Commits für plugin@main", log)
+        self.assertIn(f"Git Tracker = {first}", log)
+        self.assertIn(f"(My Package) = {second}", log)
+        self.assertEqual(cpp.count("->set_commit("), 2)
+        for sha in [first, second]:
+            self.assertIn(f'->set_commit("{sha}")', cpp)
+
     def test_excluded_tracker_still_logs_its_revision(self):
         _, sha, source, _ = self.shared_tracker()
         cpp, log = self.generate(self.packages + """\
