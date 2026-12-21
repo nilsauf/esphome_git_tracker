@@ -1,9 +1,9 @@
 """Immutable Git data shared by discovery, selection and reporting."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 class SourceKind(StrEnum):
@@ -14,11 +14,56 @@ class SourceKind(StrEnum):
 
 
 @dataclass(frozen=True)
+class RepositoryIdentity:
+    """Canonical identity for comparison, with safe names for each output."""
+
+    scheme: str
+    host: str
+    path: str = field(repr=False)
+    query: str = field(repr=False)
+
+    @classmethod
+    def from_url(cls, url: str):
+        parsed = urlsplit(url)
+        path = parsed.path.rstrip("/")
+        if parsed.scheme in ("https", "http"):
+            path = path.removesuffix(".git")
+        return cls(parsed.scheme, parsed.netloc.rpartition("@")[2].lower(), path, parsed.query)
+
+    @property
+    def log_name(self):
+        if self.scheme == "file":
+            return self.path.rsplit("/", 1)[-1]
+        return self.host + self.path.removesuffix(".git")
+
+    @property
+    def _namespace(self):
+        path = unquote(self.path).strip("/")
+        if self.scheme == "file":
+            path = path.rsplit("/", 1)[-1]
+        return path.removesuffix(".git")
+
+    @property
+    def display_name(self):
+        return self._namespace.replace("/", "⁄")
+
+    def matches(self, rule: str) -> bool:
+        if "://" in rule:
+            return self == RepositoryIdentity.from_url(rule)
+        return rule.strip("/").removesuffix(".git") == self._namespace
+
+
+@dataclass(frozen=True)
 class Source:
-    url: str
+    url: str = field(repr=False)
     ref: str | None
     kind: SourceKind = SourceKind.PACKAGE
-    repo: Path | None = None
+    repo: Path | None = field(default=None, repr=False)
+    repository: RepositoryIdentity = field(init=False, compare=False)
+
+    def __post_init__(self):
+        # Preserve the unmodified URL for ESPHome's cache and explicit selectors.
+        object.__setattr__(self, "repository", RepositoryIdentity.from_url(self.url))
 
     @property
     def local_tracker(self):
@@ -26,7 +71,7 @@ class Source:
 
     @property
     def identity(self):
-        return repository_id(self.url), self.ref
+        return self.repository, self.ref
 
 
 @dataclass(frozen=True)
@@ -36,27 +81,7 @@ class Revision:
     dirty: bool = False
 
 
-def repository_id(url):
-    """Compare Git URLs without changing the original cache key."""
-    parsed = urlsplit(url)
-    host = parsed.netloc.rpartition("@")[2].lower()
-    path = parsed.path.rstrip("/")
-    if parsed.scheme in ("https", "http"):
-        path = path.removesuffix(".git")
-    return parsed.scheme, host, path, parsed.query
-
-
 @dataclass(frozen=True)
 class Snapshot:
     source: Source
     revision: Revision
-
-
-def log_repository(url):
-    """Keep the host and repository, excluding userinfo, query and local paths."""
-    parsed = urlsplit(url)
-    path = parsed.path.rstrip("/")
-    if parsed.scheme == "file":
-        return path.rsplit("/", 1)[-1]
-    host = parsed.netloc.rpartition("@")[2]
-    return host + path.removesuffix(".git")

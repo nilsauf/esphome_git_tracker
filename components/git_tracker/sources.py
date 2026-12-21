@@ -16,7 +16,7 @@ from esphome.const import (
 )
 from esphome.core import CORE, EsphomeError
 
-from .model import Revision, Snapshot, Source, SourceKind, log_repository, repository_id
+from .model import RepositoryIdentity, Revision, Snapshot, Source, SourceKind
 
 
 def _component_origin():
@@ -35,8 +35,8 @@ def _prefer_other_packages(loaded):
     origin = _component_origin()
     if len(loaded) < 2 or not origin or not origin.url:
         return loaded
-    own_id = repository_id(origin.url)
-    return {key for key in loaded if repository_id(key[0]) != own_id} or loaded
+    own_id = RepositoryIdentity.from_url(origin.url)
+    return {key for key in loaded if RepositoryIdentity.from_url(key[0]) != own_id} or loaded
 
 
 def _head(repo):
@@ -256,6 +256,6 @@ def revision(source):
             cache[source] = _read_revision(source)
         except (git.GitException, OSError) as exc:
             raise EsphomeError(
-                f"Git-Version für {log_repository(source.url)} nicht lesbar."
+                f"Git-Version für {source.repository.log_name} nicht lesbar."
             ) from exc
     return cache[source]

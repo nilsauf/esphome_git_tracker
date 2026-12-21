@@ -21,7 +21,7 @@ from esphome.coroutine import CoroPriority
 from esphome.cpp_generator import LambdaExpression
 
 from . import get_plan, sources
-from .model import SourceKind, log_repository
+from .model import SourceKind
 from .tracking import sensor_name
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,8 +50,8 @@ def _default_name(config):
         return config
     source = SOURCE_SCHEMA(config[CONF_SOURCE]) if CONF_SOURCE in config else None
     try:
-        url = sources.resolve_source(source).url
-        name = sensor_name(url, cv.NAME_MAX_LENGTH)
+        resolved = sources.resolve_source(source)
+        name = sensor_name(resolved, cv.NAME_MAX_LENGTH)
     except (EsphomeError, ValueError) as exc:
         raise cv.Invalid(str(exc)) from exc
     result = config.copy()
@@ -86,7 +86,7 @@ async def _log_versions(plan, reporter_id):
         origin = tracker.source
         source = "local checkout"
         if not origin.local_tracker:
-            source = f"{log_repository(origin.url)}@{origin.ref or 'HEAD'}"
+            source = f"{origin.repository.log_name}@{origin.ref or 'HEAD'}"
         version = f" {tag}" if tag else ""
         report("Git Tracker%s = %s  [%s]", version, sha, source)
     else:
@@ -106,7 +106,7 @@ async def _log_versions(plan, reporter_id):
             details.append(f"tag {tag}")
         if any(snap.dirty for snap in snapshots):
             details.append("dirty")
-        label = f"{log_repository(key.url)}@{key.ref or 'HEAD'}"
+        label = f"{key.repository.log_name}@{key.ref or 'HEAD'}"
         report(
             "Git Tracker [%s] (%s) = %s  [%s]",
             kinds, ", ".join(entry.names), entry.revision.sha, ", ".join([label, *details]),

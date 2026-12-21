@@ -27,7 +27,7 @@ def _manual_sensors():
         source = sources.resolve_source(selector)
         name = entry.get(CONF_NAME)
         if CONF_NAME not in entry:
-            name = sensor_name(source.url, cv.NAME_MAX_LENGTH)
+            name = sensor_name(source, cv.NAME_MAX_LENGTH)
         yield source, name or str(entry.get("id") or "")
 
 

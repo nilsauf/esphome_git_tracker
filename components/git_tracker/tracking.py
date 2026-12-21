@@ -2,9 +2,8 @@
 
 from collections import Counter
 from dataclasses import dataclass
-from urllib.parse import unquote, urlsplit
 
-from .model import Snapshot, Source, log_repository, repository_id
+from .model import Snapshot, Source
 
 
 @dataclass(frozen=True)
@@ -48,14 +47,11 @@ class TrackingPlan:
         raise ValueError("Quelle fehlt im Tracking-Plan.")
 
 
-def sensor_name(url, limit=120):
-    """Keep the full remote namespace without exposing credentials or local directories."""
-    parsed = urlsplit(url)
-    path = unquote(parsed.path).strip("/")
-    if parsed.scheme == "file":
-        path = path.rsplit("/", 1)[-1]
-    # ESPHome reserves ASCII "/" for URLs and uses U+2044 in entity names.
-    repo = path.removesuffix(".git").replace("/", "\u2044")
+def sensor_name(source: Source, limit=120):
+    """Use the full namespace and drop the suffix before exceeding the byte limit."""
+    if source.local_tracker:
+        return "git_tracker Git-Commit"
+    repo = source.repository.display_name
     if not repo:
         return "Git-Commit"
     if len(repo.encode("utf-8")) > limit:
@@ -65,19 +61,6 @@ def sensor_name(url, limit=120):
         )
     label = f"{repo} Git-Commit"
     return label if len(label.encode("utf-8")) <= limit else repo
-
-
-def _excluded(url, rules):
-    parsed = urlsplit(url)
-    path = unquote(parsed.path).strip("/").removesuffix(".git")
-    if parsed.scheme == "file":
-        path = path.rsplit("/", 1)[-1]
-    return any(
-        repository_id(rule) == repository_id(url)
-        if "://" in rule
-        else rule.strip("/").removesuffix(".git") == path
-        for rule in rules
-    )
 
 
 def _auto_names(selected, manual_names):
@@ -95,7 +78,7 @@ def _auto_names(selected, manual_names):
     used = set(manual_names)
     for key, name in names.items():
         if counts[name] > 1:
-            host = urlsplit(key.url).netloc.rpartition("@")[2]
+            host = key.repository.host
             name += f" [{host or 'local'}]"
         base = name
         number = 2
@@ -111,14 +94,14 @@ def create_tracking_plan(options, available, manual, tracker, read_revision, *, 
     own = tracker.source if tracker else None
     candidates = [
         item for item in available
-        if (not own or repository_id(item.url) != repository_id(own.url))
-        and not _excluded(item.url, options.exclude)
+        if (not own or item.repository != own.repository)
+        and not any(map(item.repository.matches, options.exclude))
     ]
     snapshots = {}
     if options.self:
         if not own:
             raise ValueError("track.self benötigt die Komponente als Git-Checkout.")
-        if not _excluded(own.url, options.exclude):
+        if not any(map(own.repository.matches, options.exclude)):
             candidates.append(own)
             snapshots[own] = tracker
 
@@ -143,7 +126,7 @@ def create_tracking_plan(options, available, manual, tracker, read_revision, *, 
                 f"{items[0].source.kind}={sha}" for sha, items in commits.items()
             )
             warnings.append(
-                f"Unterschiedliche Commits für {log_repository(example.url)}"
+                f"Unterschiedliche Commits für {example.repository.log_name}"
                 f"@{example.ref or 'HEAD'}: {versions}"
             )
         for items in commits.values():
@@ -154,7 +137,7 @@ def create_tracking_plan(options, available, manual, tracker, read_revision, *, 
                 entries.append(TrackedSource(tuple(items), names, False))
                 continue
             key = items[0].source
-            name = "git_tracker Git-Commit" if key.local_tracker else sensor_name(key.url, limit)
+            name = sensor_name(key, limit)
             selected[key] = f"{name} [{key.kind}]" if conflict else name
             automatic[key] = tuple(items)
 
