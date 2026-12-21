@@ -126,8 +126,7 @@ def create_tracking_plan(options, available, manual, tracker, read_revision, *, 
                 f"{items[0].source.kind}={sha}" for sha, items in commits.items()
             )
             warnings.append(
-                f"Unterschiedliche Commits für {example.repository.log_name}"
-                f"@{example.ref or 'HEAD'}: {versions}"
+                f"Unterschiedliche Commits für {example.log_name}: {versions}"
             )
         for items in commits.values():
             names = tuple(

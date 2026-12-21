@@ -17,13 +17,14 @@ from esphome.coroutine import CoroPriority
 from esphome.cpp_generator import LambdaExpression
 
 from .context import SOURCE_SCHEMA, get_context
-from .model import SourceKind
+from .reporting import build_report
 from .tracking import sensor_name
 
 _LOGGER = logging.getLogger(__name__)
 GitCommitSensor = cg.esphome_ns.namespace("git_tracker").class_(
     "GitCommitSensor", text_sensor.TextSensor, cg.Component
 )
+
 
 def _default_name(config):
     """Supply a name before ESPHome handles missing names and ID-only entities."""
@@ -53,49 +54,17 @@ CONFIG_SCHEMA = cv.All(
 @coroutine_with_priority(CoroPriority.FINAL)
 async def _log_versions(context, reporter_id):
     """Share the same summary between the build log and ESPHome's config dump."""
-    statements = []
-
-    def report(fmt, *args):
-        _LOGGER.info(fmt, *args)
-        # Keep names and refs as string arguments, never part of a printf format.
-        statement = cg.statement(cg.global_ns.ESP_LOGI("git_tracker", fmt, *args))
-        statements.append(str(statement))
-
-    plan = context.report_plan()
-    tracker = plan.tracker
-    if tracker:
-        sha, tag = tracker.revision.sha, tracker.revision.tag
-        origin = tracker.source
-        source = "local checkout"
-        if not origin.local_tracker:
-            source = f"{origin.repository.log_name}@{origin.ref or 'HEAD'}"
-        version = f" {tag}" if tag else ""
-        report("Git Tracker%s = %s  [%s]", version, sha, source)
-    else:
-        report("Git Tracker (Git metadata unavailable)")
-    # The component already has its own line, including when exposed as a sensor.
-    entries = [e for e in plan.entries if e.source.kind != SourceKind.SELF]
-    report("Git Tracker: tracked Git sources (%d)", len(entries))
-    labels = {"packages": "Package", "external_components": "External", "local": "Local"}
-    for entry in entries:
-        key = entry.source
-        group = [s for s in entry.origins if s.source.kind != SourceKind.SELF]
-        kinds = " + ".join(dict.fromkeys(labels[s.source.kind] for s in group))
-        details = []
-        snapshots = [item.revision for item in group]
-        tag = next((snap.tag for snap in snapshots if snap.tag), None)
-        if tag:
-            details.append(f"tag {tag}")
-        if any(snap.dirty for snap in snapshots):
-            details.append("dirty")
-        label = f"{key.repository.log_name}@{key.ref or 'HEAD'}"
-        report(
-            "Git Tracker [%s] (%s) = %s  [%s]",
-            kinds, ", ".join(entry.names), entry.revision.sha, ", ".join([label, *details]),
-        )
+    lines = build_report(context.report_plan())
+    for line in lines:
+        _LOGGER.info("%s", line)
     if CONF_LOGGER in CORE.config:
         # Only the first sensor reports the complete list, once per config dump.
         reporter = await cg.get_variable(reporter_id)
+        # Treat user-defined names as data even when they contain printf directives.
+        statements = [
+            str(cg.statement(cg.global_ns.ESP_LOGI("git_tracker", "%s", line)))
+            for line in lines
+        ]
         callback = LambdaExpression(["\n".join(statements)], [], capture="")
         cg.add(reporter.set_log_versions(callback))
 

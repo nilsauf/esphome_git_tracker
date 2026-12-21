@@ -70,6 +70,10 @@ class Source:
         return self.kind == SourceKind.SELF and self.repo is not None and self.url == self.repo.as_uri()
 
     @property
+    def log_name(self):
+        return f"{self.repository.log_name}@{self.ref or 'HEAD'}"
+
+    @property
     def identity(self):
         return self.repository, self.ref
 
