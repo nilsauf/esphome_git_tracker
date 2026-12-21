@@ -20,24 +20,6 @@ Compile and install the firmware. Search the build log for `Git Tracker`. With t
 
 For example, the package `github://user/heating/common.yaml@main` creates a sensor named **user⁄heating Git-Commit**. Its hash identifies a commit in the entire repository. It can change even when `common.yaml` stays the same.
 
-## Migrate from package_commit
-
-This release changes the component name and configuration. It does not accept the previous keys. Update the component code and the device YAML together.
-
-1. Use the [GitHub source above](#install-from-github) or a revision of your own repository that contains `components/git_tracker/`. For a local installation, copy the complete directory.
-2. Change `components: [package_commit]` to `components: [git_tracker]` and each manual `platform: package_commit` to `platform: git_tracker`.
-3. Rename the top-level `package_commit:` section to `git_tracker:`. Move the tracking switches under `track:` using the table below. Keep `exclude:` alongside `track:`.
-
-| Previous key | New key under `git_tracker` |
-| --- | --- |
-| `track_all` | `track.packages` |
-| `track_external_components` | `track.external_components` |
-| `track_local_repositories` | `track.local_repositories` |
-| `include_self` | `track.self` |
-| `exclude` | `exclude` |
-
-**If you used `track_all: false`**, set both `packages: false` and `external_components: false` under `track:` to disable both. Previously the second setting inherited the first. Existing manual names and the naming format for repository sensors are unchanged.
-
 ## Track Git packages and external components
 
 An empty `git_tracker:` section enables automatic tracking with the following defaults. All four switches are independent. You can omit any setting you want to keep at its default.
