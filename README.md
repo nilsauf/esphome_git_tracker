@@ -30,9 +30,10 @@ Compile and install the firmware. Search the build log for `Package Commit`. Aft
 
 ## Check all tracked versions during the build and at startup
 
-During code generation, ESPHome prints one INFO summary for all `package_commit` sensors. No extra YAML is required. For example, three sensors tracking two sources produce a summary like this one.
+During code generation, ESPHome prints one INFO summary for the component and all `package_commit` sensors. No extra YAML is required. For example, three sensors tracking two sources with a tagged component release produce a summary like this one.
 
 ```text
+INFO Package Commit: package_commit v1.2.3 = bd0bda0bdd3fc9f05c1f67ce0034d9153153cd30  [github.com/user/esphome-package-commit@v1.2.3]
 INFO Package Commit: tracked Git sources (2)
 INFO Package Commit (team⁄repo Git-Commit) = 91b4be230b0350eceb012c4795f304d983a5bdab  [git.example.org/team/repo@main]
 INFO Package Commit (Extras Git-Commit, Extras short) = 274ea83db16c5e118d8466ddb3ef468781012f46  [gitlab.com/user/repo@main]
@@ -40,7 +41,13 @@ INFO Package Commit (Extras Git-Commit, Extras short) = 274ea83db16c5e118d8466dd
 
 Each repository URL and ref combination appears once, with all associated sensor names. Different branches or tags get separate lines. An omitted ref appears as `HEAD`. The log always shows the full commit embedded in the firmware, even when a sensor filter shortens the value in Home Assistant.
 
-The summary covers only sources selected by a sensor. It omits URL credentials, query strings, and parent directories of local repositories. To see the summary without compiling the firmware, run `esphome compile --only-generate device.yaml` with your device file.
+The first line identifies the component code loaded through `external_components`. It reports the full commit and, when available, a Git tag pointing directly at that commit. An explicitly fetched matching tag takes priority. An untagged commit shows only the hash and source. The component never fetches tags or infers a release from a branch name.
+
+The component line is independent of the tracked source count and package selection. Even if you load `sensor.yaml` at a different ref, the first line identifies the actual component checkout. The summary omits URL credentials, query strings, and local parent directories.
+
+For a local installation, keep the full repository including `.git/` and point the local component path at its `components/` directory to retain the component revision. If you copy only the component files, the first line reports `Git metadata unavailable`. Package sensors still work normally.
+
+To see the summary without compiling the firmware, run `esphome compile --only-generate device.yaml` with your device file.
 
 ### Device startup log
 

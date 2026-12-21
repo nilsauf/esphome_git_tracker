@@ -47,22 +47,24 @@ def _repository_id(url):
     return parsed.scheme, host, path, parsed.query
 
 
-def _prefer_other_packages(loaded):
-    """Ignore only the Git origin of the module actually imported by ESPHome."""
-    if len(loaded) < 2 or not hasattr(external_components, "get_sources"):
-        return loaded
+def _component_origin():
+    """Identify the source that supplied the imported module, not a YAML package."""
+    if not hasattr(external_components, "get_sources"):
+        return None
     component_dir = Path(__file__).resolve().parent
     for origin in external_components.get_sources():
-        if not origin.url:
-            continue
-        if (Path(origin.components_dir) / "package_commit").resolve() != component_dir:
-            continue
-        own_id = _repository_id(origin.url)
-        others = {key for key in loaded if _repository_id(key[0]) != own_id}
-        if others and len(others) < len(loaded):
-            return others
-        break
-    return loaded
+        if (Path(origin.components_dir) / "package_commit").resolve() == component_dir:
+            return origin
+    return None
+
+
+def _prefer_other_packages(loaded):
+    """Ignore only the Git origin of the module actually imported by ESPHome."""
+    origin = _component_origin()
+    if len(loaded) < 2 or not origin or not origin.url:
+        return loaded
+    own_id = _repository_id(origin.url)
+    return {key for key in loaded if _repository_id(key[0]) != own_id} or loaded
 
 
 def resolve_source(source):
@@ -149,6 +151,10 @@ def read_commit(url, ref):
     repo = Path(git._compute_destination_path(key, "packages")).resolve()
     if not (repo / ".git").is_dir():
         raise EsphomeError("Paket-Checkout fehlt. Quelle und ESPHome-Version prüfen.")
+    return _head(repo)
+
+
+def _head(repo):
     sha = git.run_git_command(["git", "rev-parse", "--verify", "HEAD"], git_dir=repo).strip()
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", sha):
         raise EsphomeError("Ungültige Git-Commit-ID im Paket-Checkout.")
@@ -165,6 +171,61 @@ def _log_repository(url):
     return host + path.removesuffix(".git")
 
 
+def _exact_tag(repo, sha, ref):
+    """Accept only a tag for this commit, never a branch or an ancestor's tag."""
+    tags = git.run_git_command(
+        ["git", "tag", "--points-at", sha, "--sort=-version:refname"], git_dir=repo
+    ).splitlines()
+    if ref:
+        requested = ref.removeprefix("refs/tags/")
+        if requested in tags:
+            return requested
+        # A shallow fetch of a specific tag can leave only FETCH_HEAD. Check the
+        # peeled commit as well, since annotated tags point at a tag object.
+        fetch = repo / ".git" / "FETCH_HEAD"
+        if fetch.is_file():
+            with fetch.open(encoding="utf-8", errors="replace") as stream:
+                record = stream.readline()
+            if record.partition("\t\t")[2].startswith(f"tag '{requested}' of "):
+                fetched = git.run_git_command(
+                    ["git", "rev-parse", "--verify", "FETCH_HEAD^{commit}"], git_dir=repo
+                )
+                if fetched.strip() == sha:
+                    return requested
+    return tags[0] if tags else None
+
+
+def _component_revision():
+    """Read the component checkout independently of the selected package refs."""
+    origin = _component_origin()
+    managed = getattr(origin, "repo_dir", None)
+    repo = Path(managed).resolve() if managed else Path(__file__).resolve().parents[2]
+    if not (repo / ".git").exists():
+        return None
+    try:
+        sha = _head(repo)
+        if not managed:
+            # A folder copied into an unrelated configuration repo must not
+            # inherit its commit. Require the tracked layout of this project.
+            files = ["components/package_commit/text_sensor.py", "sensor.yaml"]
+            tracked = git.run_git_command(
+                ["git", "ls-tree", "--name-only", sha, "--", *files], git_dir=repo
+            )
+            if set(tracked.splitlines()) != set(files):
+                return None
+    except (git.GitException, EsphomeError, OSError):
+        return None
+    ref = origin.ref if origin else None
+    try:
+        tag = _exact_tag(repo, sha, ref)
+    except (git.GitException, OSError, UnicodeError):
+        tag = None
+    source = "local checkout"
+    if origin and origin.url:
+        source = f"{_log_repository(origin.url)}@{ref or 'HEAD'}"
+    return sha, tag, source
+
+
 @coroutine_with_priority(CoroPriority.FINAL)
 async def _log_versions(versions, reporter_id):
     """Share the same summary between the build log and ESPHome's config dump."""
@@ -176,6 +237,13 @@ async def _log_versions(versions, reporter_id):
         statement = cg.statement(cg.global_ns.ESP_LOGI("package_commit", fmt, *args))
         statements.append(str(statement))
 
+    revision = _component_revision()
+    if revision:
+        sha, tag, source = revision
+        version = f" {tag}" if tag else ""
+        report("Package Commit: package_commit%s = %s  [%s]", version, sha, source)
+    else:
+        report("Package Commit: package_commit (Git metadata unavailable)")
     report("Package Commit: tracked Git sources (%d)", len(versions))
     for (url, ref), (sha, names) in versions.items():
         report(
