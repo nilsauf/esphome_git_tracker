@@ -1,7 +1,7 @@
 packages:
   common: github://user/repo/common.yaml@main
-  commit_sensor: github://user/esphome-git-tracker/sensor.yaml@main
+  commit_sensor: github://nilsauf/esphome_git_tracker/sensor.yaml@main
 
 external_components:
-  - source: github://user/esphome-git-tracker@main
+  - source: github://nilsauf/esphome_git_tracker@main
     components: [git_tracker]

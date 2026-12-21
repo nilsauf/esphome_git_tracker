@@ -5,7 +5,7 @@ packages:
   test: github://user/test-repo/test.yaml@main
 
 external_components:
-  - source: github://user/esphome-git-tracker@main
+  - source: github://nilsauf/esphome_git_tracker@main
     components: [git_tracker]
 
 # Für alle Standardwerte genügt die leere Zeile "git_tracker:".
