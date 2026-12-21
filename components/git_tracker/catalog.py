@@ -214,9 +214,3 @@ class SourceCatalog:
             raise EsphomeError(
                 f"Git-Version für {source.repository.log_name} nicht lesbar."
             ) from exc
-
-
-def get_catalog():
-    if "git_tracker_catalog" not in CORE.data:
-        CORE.data["git_tracker_catalog"] = SourceCatalog()
-    return CORE.data["git_tracker_catalog"]

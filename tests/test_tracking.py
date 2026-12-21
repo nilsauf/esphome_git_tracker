@@ -540,6 +540,20 @@ text_sensor:
         self.assertIn("tracked Git sources (1)", log)
         self.assertIn(f"(Heating long, Heating short) = {self.heating_sha}", log)
 
+    def test_unnamed_manual_sensor_logs_generated_id(self):
+        cpp, log = self.generate(self.packages + f"""\
+git_tracker:
+text_sensor:
+  - platform: git_tracker
+    name: ""
+    source: {{url: "{self.heating.as_uri()}", ref: main}}
+""")
+        variable = next(
+            line.strip().split("->")[0] for line in cpp.splitlines()
+            if f'->set_commit("{self.heating_sha}")' in line
+        )
+        self.assertIn(f"({variable}) = {self.heating_sha}", log)
+
     def test_clear_errors(self):
         self.generate("git_tracker:", error="Keine Git-Pakete")
         self.generate(self.packages + "git_tracker:\n  track: {self: true}",

@@ -9,19 +9,14 @@ from esphome.const import (
     CONF_ID,
     CONF_LOGGER,
     CONF_NAME,
-    CONF_PATH,
-    CONF_REF,
     CONF_SOURCE,
-    CONF_TYPE,
-    CONF_URL,
     ENTITY_CATEGORY_DIAGNOSTIC,
 )
 from esphome.core import CORE, EsphomeError, coroutine_with_priority
 from esphome.coroutine import CoroPriority
 from esphome.cpp_generator import LambdaExpression
 
-from . import get_plan
-from .catalog import get_catalog
+from .context import SOURCE_SCHEMA, get_context
 from .model import SourceKind
 from .tracking import sensor_name
 
@@ -30,28 +25,13 @@ GitCommitSensor = cg.esphome_ns.namespace("git_tracker").class_(
     "GitCommitSensor", text_sensor.TextSensor, cg.Component
 )
 
-# Keep Git credentials out of manual sensor declarations.
-SOURCE_SCHEMA = cv.Any(
-    cv.string_strict,
-    cv.Schema({
-        cv.Optional(CONF_TYPE): cv.one_of("git"),
-        cv.Required(CONF_URL): cv.url,
-        cv.Optional(CONF_REF): cv.string_strict,
-    }),
-    cv.Schema({
-        cv.Required(CONF_TYPE): cv.one_of("local"),
-        cv.Required(CONF_PATH): cv.string_strict,
-    }),
-)
-
-
 def _default_name(config):
     """Supply a name before ESPHome handles missing names and ID-only entities."""
     if not isinstance(config, dict) or CONF_NAME in config:
         return config
     source = SOURCE_SCHEMA(config[CONF_SOURCE]) if CONF_SOURCE in config else None
     try:
-        resolved = get_catalog().resolve(source)
+        resolved = get_context().catalog.resolve(source)
         name = sensor_name(resolved, cv.NAME_MAX_LENGTH)
     except (EsphomeError, ValueError) as exc:
         raise cv.Invalid(str(exc)) from exc
@@ -71,7 +51,7 @@ CONFIG_SCHEMA = cv.All(
 
 
 @coroutine_with_priority(CoroPriority.FINAL)
-async def _log_versions(plan, reporter_id):
+async def _log_versions(context, reporter_id):
     """Share the same summary between the build log and ESPHome's config dump."""
     statements = []
 
@@ -81,6 +61,7 @@ async def _log_versions(plan, reporter_id):
         statement = cg.statement(cg.global_ns.ESP_LOGI("git_tracker", fmt, *args))
         statements.append(str(statement))
 
+    plan = context.report_plan()
     tracker = plan.tracker
     if tracker:
         sha, tag = tracker.revision.sha, tracker.revision.tag
@@ -121,17 +102,17 @@ async def _log_versions(plan, reporter_id):
 
 async def to_code(config):
     try:
-        source = get_catalog().resolve(config.get(CONF_SOURCE))
-        entry = get_plan().for_source(source)
+        source = get_context().catalog.resolve(config.get(CONF_SOURCE))
+        entry = get_context().plan().for_source(source)
     except ValueError as exc:
         raise EsphomeError(str(exc)) from exc
     await register_sensor(config, entry)
 
 
 async def register_sensor(config, entry):
-    if "git_tracker_reporter" not in CORE.data:
-        CORE.data["git_tracker_reporter"] = config[CONF_ID]
-        CORE.add_job(_log_versions, get_plan(), config[CONF_ID])
+    context = get_context()
+    if context.register(entry, config[CONF_NAME] or str(config[CONF_ID])):
+        CORE.add_job(_log_versions, context, config[CONF_ID])
     var = await text_sensor.new_text_sensor(config)
     await cg.register_component(var, config)
     cg.add(var.set_commit(entry.revision.sha))

@@ -1,57 +1,20 @@
 """Generate one diagnostic text sensor per selected Git checkout at validation time."""
 
-import logging
-
 import esphome.config_validation as cv
-from esphome.const import CONF_NAME, CONF_PLATFORM, CONF_SOURCE
-from esphome.core import CORE, EsphomeError
+from esphome.const import CONF_NAME
+from esphome.core import EsphomeError
 
-from .catalog import get_catalog
-from .tracking import TrackOptions, create_tracking_plan, sensor_name
+from . import text_sensor
+from .context import get_context
+from .tracking import TrackOptions
 
 AUTO_LOAD = ["text_sensor"]
-_LOGGER = logging.getLogger(__name__)
-
-
-def _manual_sensors(catalog):
-    from .text_sensor import SOURCE_SCHEMA
-
-    # The merged YAML is available before validation, regardless of section order.
-    entries = CORE.raw_config.get("text_sensor", [])
-    if not isinstance(entries, list):
-        entries = [entries]
-    for entry in entries:
-        if not isinstance(entry, dict) or entry.get(CONF_PLATFORM) != "git_tracker":
-            continue
-        selector = SOURCE_SCHEMA(entry[CONF_SOURCE]) if CONF_SOURCE in entry else None
-        source = catalog.resolve(selector)
-        name = entry.get(CONF_NAME)
-        if CONF_NAME not in entry:
-            name = sensor_name(source, cv.NAME_MAX_LENGTH)
-        yield source, name or str(entry.get("id") or "")
-
-
-def get_plan(options=None):
-    if "git_tracker_plan" not in CORE.data:
-        # A standalone text_sensor platform has no automatic sources.
-        options = options or TrackOptions(packages=False, external_components=False)
-        catalog = get_catalog()
-        plan = create_tracking_plan(
-            options, catalog.discover(options), tuple(_manual_sensors(catalog)),
-            catalog.tracker, catalog.revision, limit=cv.NAME_MAX_LENGTH,
-        )
-        for message in plan.warnings:
-            _LOGGER.warning("git_tracker: %s", message)
-        CORE.data["git_tracker_plan"] = plan
-    return CORE.data["git_tracker_plan"]
 
 
 def _expand(config):
-    from . import text_sensor
-
     try:
         options = TrackOptions(**config["track"], exclude=tuple(config["exclude"]))
-        plan = get_plan(options)
+        plan = get_context().plan(options)
     except (EsphomeError, ValueError) as exc:
         raise cv.Invalid(str(exc)) from exc
 
@@ -84,7 +47,5 @@ CONFIG_SCHEMA = cv.All(
 
 
 async def to_code(config):
-    from . import text_sensor
-
-    for entity, entry in zip(config["sensors"], get_plan().automatic, strict=True):
+    for entity, entry in zip(config["sensors"], get_context().plan().automatic, strict=True):
         await text_sensor.register_sensor(entity, entry)

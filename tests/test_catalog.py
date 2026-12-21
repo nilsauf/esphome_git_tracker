@@ -40,3 +40,15 @@ class CatalogTest(unittest.TestCase):
             catalog.SourceCatalog().revision(source)
             key.assert_called_once_with(source.url, None)
             path.assert_called_once_with("key", "packages")
+
+
+class ContextTest(unittest.TestCase):
+    def test_context_is_scoped_to_one_build(self):
+        from components.git_tracker.context import get_context
+
+        with patch.object(catalog.CORE, "data", {}):
+            first = get_context()
+            self.assertIs(get_context(), first)
+            self.assertEqual(list(catalog.CORE.data), ["git_tracker"])
+        with patch.object(catalog.CORE, "data", {}):
+            self.assertIsNot(get_context().catalog, first.catalog)
