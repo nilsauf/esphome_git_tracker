@@ -270,13 +270,13 @@ The [text sensor](components/git_tracker/text_sensor.py) embeds the planned hash
 
 [GitHub Actions](.github/workflows/tests.yml) runs the full suite on every push to any branch or tag. It builds ESP32 firmware for `esp32dev` and runs the native host firmware on Linux. Tests compare the build and startup logs, read the sensors through the ESPHome API and check the values against local Git commits. No Home Assistant instance, hardware or repository secrets are required.
 
-You can run the selection, naming and reporting tests with Python 3.12 alone. The following command disables third-party packages and requires no ESPHome installation, Git executable or compiler.
+The selection, naming and reporting tests use only the Python standard library. The following command disables third-party packages and requires no ESPHome installation, Git executable or compiler.
 
 ```bash
 python -B -S -m unittest discover -s tests/unit -t tests -v
 ```
 
-To run the full suite locally, use a Git checkout, Python 3.12 in a virtual environment, Git and a C++20 compiler. From the repository root, run
+To run the full suite locally, use Python 3.15 in a virtual environment to match GitHub Actions. You also need Git and a C++20 compiler. From the root of your Git checkout, run
 
 ```bash
 python -m pip install -r tests/requirements.txt
