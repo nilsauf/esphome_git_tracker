@@ -31,9 +31,9 @@ class BuildLogTest(unittest.TestCase):
             git("add", "common.yaml")
             git("commit", "-qm", "First version")
             git("tag", "v1")
-            first = git("rev-parse", "HEAD")
+            first = git("rev-parse", "--short", "HEAD")
             git("commit", "-qm", "Second version", "--allow-empty")
-            second = git("rev-parse", "HEAD")
+            second = git("rev-parse", "--short", "HEAD")
 
             # Use a separate component repository. Pin its code to an older
             # annotated tag, then test other refs and both local layouts below.
@@ -42,11 +42,11 @@ class BuildLogTest(unittest.TestCase):
             git("init", "-q", "-b", "main", cwd=plugin)
             git("add", "components", cwd=plugin)
             git("commit", "-qm", "Release", cwd=plugin)
-            released = git("rev-parse", "HEAD", cwd=plugin)
+            released = git("rev-parse", "--short", "HEAD", cwd=plugin)
             git("tag", "-a", "v1.2.3", "-m", "Release", cwd=plugin)
             git("tag", "v1.2.4", cwd=plugin)
             git("commit", "-qm", "Development", "--allow-empty", cwd=plugin)
-            current = git("rev-parse", "HEAD", cwd=plugin)
+            current = git("rev-parse", "--short", "HEAD", cwd=plugin)
             git("branch", "v5.0", cwd=plugin)
 
             config = root / "device.yaml"
@@ -79,7 +79,7 @@ text_sensor:
     name: Short
     source: {{url: *repo}}
     filters:
-      - lambda: return x.substr(0, 8);
+      - lambda: return x.substr(0, 5);
   - platform: git_tracker
     name: Release
     source: {{url: *repo, ref: v1}}

@@ -33,7 +33,7 @@ class CompilerTestCase(unittest.TestCase):
         self.v1 = self.commit(self.base)
         git(self.base, "tag", "v1")
         git(self.base, "commit", "-qm", "Second version", "--allow-empty")
-        self.current = git(self.base, "rev-parse", "HEAD")
+        self.current = git(self.base, "rev-parse", "--short", "HEAD")
 
         self.heating = self.root / "heating"
         self.heating.mkdir()
@@ -57,7 +57,7 @@ packages:
         git(repo, "init", "-qb", "main")
         git(repo, "add", ".")
         git(repo, "commit", "-qm", "Initial")
-        return git(repo, "rev-parse", "HEAD")
+        return git(repo, "rev-parse", "--short", "HEAD")
 
     def generate(self, yaml, source="components", error=None, *, target="host:", build=False):
         config = self.root / "device.yaml"

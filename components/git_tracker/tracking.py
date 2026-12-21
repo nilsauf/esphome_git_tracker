@@ -123,7 +123,8 @@ def create_tracking_plan(options, available, manual, tracker, read_revision, *, 
         if conflict:
             example = next(iter(commits.values()))[0].source
             versions = ", ".join(
-                f"{items[0].source.kind}={sha}" for sha, items in commits.items()
+                f"{items[0].source.kind}={items[0].revision.short_sha}"
+                for items in commits.values()
             )
             warnings.append(
                 f"Unterschiedliche Commits für {example.log_name}: {versions}"

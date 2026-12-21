@@ -1,6 +1,6 @@
 # ESPHome Git Tracker
 
-Git Tracker shows the Git commits of your ESPHome packages, external components and local component repositories as diagnostic text sensors in Home Assistant. ESPHome reads each checkout when it generates the firmware. The device publishes the full commit hashes at startup without contacting a Git server.
+Git Tracker shows the Git commits of your ESPHome packages, external components and local component repositories as diagnostic text sensors in Home Assistant. ESPHome reads each checkout when it generates the firmware. The device publishes short commit hashes at startup without contacting a Git server.
 
 ## Install from GitHub
 
@@ -101,15 +101,17 @@ To override the name or filters, use a manual `text_sensor` with the same `sourc
 During code generation, ESPHome prints one INFO summary for the component and all `git_tracker` sensors. No extra YAML is required. This example shows three sensors tracking two sources.
 
 ```text
-INFO Git Tracker = a4675a0865fec5744de20820e84c56b0e1428c80  [github.com/nilsauf/esphome_git_tracker@main]
+INFO Git Tracker = a4675a0  [github.com/nilsauf/esphome_git_tracker@main]
 INFO Git Tracker: tracked Git sources (2)
-INFO Git Tracker [Package] (team⁄repo Git-Commit) = 91b4be230b0350eceb012c4795f304d983a5bdab  [git.example.org/team/repo@main]
-INFO Git Tracker [External] (Extras Git-Commit, Extras short) = 274ea83db16c5e118d8466ddb3ef468781012f46  [gitlab.com/user/repo@main]
+INFO Git Tracker [Package] (team⁄repo Git-Commit) = 91b4be2  [git.example.org/team/repo@main]
+INFO Git Tracker [External] (Extras Git-Commit, Extras short) = 274ea83  [gitlab.com/user/repo@main]
 ```
 
-Each line identifies the source as `[Package]`, `[External]` or `[Local]` and lists the associated sensor names. Matching automatic sources share one line. Different branches or tags get separate lines. An omitted ref appears as `HEAD`. The log always shows the full commit embedded in the firmware, even when a sensor filter shortens the value in Home Assistant.
+The logs and sensors use the short hash from `git rev-parse --short HEAD` in each checkout. Git usually shows seven characters and can use more to distinguish commits. Git Tracker compares full hashes when deciding whether checkouts share a sensor. Sensor filters receive the short hash and leave the logs unchanged.
 
-The first line identifies the component code loaded through `external_components`. It reports the full commit and, when available, a Git tag pointing directly at that commit. An explicitly fetched matching tag takes priority. An untagged commit shows only the hash and source. The component never fetches tags or infers a release from a branch name.
+The first line identifies the component code loaded through `external_components`. It reports the short hash and, when available, a Git tag pointing directly at that commit. An explicitly fetched matching tag takes priority. An untagged commit shows only the hash and source. The component never fetches tags or infers a release from a branch name.
+
+Each source line identifies the source as `[Package]`, `[External]` or `[Local]` and lists the associated sensor names. Matching automatic sources share one line. Different branches or tags get separate lines. An omitted ref appears as `HEAD`.
 
 The component line is independent of the tracked source count and package selection. The summary omits URL credentials, query strings, and local parent directories.
 
@@ -216,14 +218,14 @@ When identifying its own repository automatically, the component ignores the bra
 | `icon` | `mdi:git` | Changes the icon. |
 | `filters` | None | Changes the published text. |
 
-If you have one Git package, add this override to the [automatic tracking configuration](#install-from-github) to use a custom name and display the first 12 characters of the hash.
+If you have one Git package, add this override to the [automatic tracking configuration](#install-from-github) to use a custom name and display the hash with a `git-` prefix.
 
 ```yaml
 text_sensor:
   - platform: git_tracker
     name: "Firmware version"
     filters:
-      - lambda: return x.substr(0, 12);
+      - prepend: "git-"
 ```
 
 The generated name includes the owner, groups, subgroups, and repository, preserving their original capitalization. The display name uses the Unicode fraction slash `⁄` (U+2044). Keep the regular `/` in source URLs. The display name omits the hostname, credentials, `.git` suffix, YAML filename, and branch. For `file://` sources, it shows only the final directory name.
@@ -241,7 +243,7 @@ If the name exceeds ESPHome's limit of 120 UTF-8 bytes, the component drops the 
 
 The GitHub setup follows the `main` branch when ESPHome refreshes its checkout. ESPHome caches packages and external components separately. To check for updates when ESPHome loads the configuration, set `refresh: always` alongside `ref` in the long-form package definition. For the external component, place `refresh: always` at the same level as `components`. Avoid concurrent updates to the same checkout during code generation.
 
-The component uses internal ESPHome functions. Testing covered ESPHome 2026.12.1 with local Git repositories, a native host build, and ESP32 code generation. Testing in the Home Assistant add-on and on physical hardware is still pending.
+The component uses internal ESPHome functions. Testing covered ESPHome 2026.12.1 and 2026.12.2 with local Git repositories, a native host build, and ESP32 code generation. Testing in the Home Assistant add-on and on physical hardware is still pending.
 
 ## Examples
 

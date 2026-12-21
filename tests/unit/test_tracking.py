@@ -18,7 +18,7 @@ class PlanTest(unittest.TestCase):
 
         def read(source):
             reads.append(source)
-            return Revision("aa")
+            return Revision("a" * 40, "a" * 7)
 
         manual = [(self.external, "Long"), (self.external, "Short")]
         plan = create_tracking_plan(
@@ -37,11 +37,13 @@ class PlanTest(unittest.TestCase):
         )
         self.assertFalse(plan.entries)
 
-    def test_self_compares_snapshots(self):
-        for sha, count in [("aa", 1), ("bb", 2)]:
+    def test_self_compares_full_hashes_even_when_abbreviations_match(self):
+        prefix = "abc1234"
+        package = Revision(prefix + "a" * 33, prefix)
+        for sha, count in [(package.sha, 1), (prefix + "b" * 33, 2)]:
             plan = create_tracking_plan(
                 TrackOptions(self=True), [], [(self.package, "Manual")],
-                Snapshot(self.tracker, Revision(sha)), lambda source: Revision("aa"),
+                Snapshot(self.tracker, Revision(sha, prefix)), lambda source: package,
             )
             self.assertEqual(len(plan.entries), count)
             self.assertEqual(bool(plan.warnings), count == 2)

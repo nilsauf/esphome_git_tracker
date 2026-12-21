@@ -81,6 +81,7 @@ class Source:
 @dataclass(frozen=True)
 class Revision:
     sha: str
+    short_sha: str
     tag: str | None = None
     dirty: bool = False
 

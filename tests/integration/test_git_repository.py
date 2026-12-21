@@ -27,6 +27,16 @@ class GitRepositoryTest(unittest.TestCase):
              "-c", "commit.gpgsign=false", *args], cwd=self.root, text=True,
         ).strip()
 
+    def test_short_hash_uses_git_abbreviation_of_captured_head(self):
+        self.git("config", "core.abbrev", "10")
+        sha = self.git("rev-parse", "HEAD")
+        short = self.git("rev-parse", "--short", "HEAD")
+        self.assertTrue(self.repo.contains("ä.txt"))
+        self.git("commit", "-qm", "Another", "--allow-empty")
+        revision = self.repo.snapshot()
+        self.assertEqual(revision.sha, sha)
+        self.assertEqual(revision.short_sha, short)
+
     def test_exact_tags_and_snapshot_lifetime(self):
         self.git("tag", "-a", "v1", "-m", "Annotated")
         self.git("tag", "v2")

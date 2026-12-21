@@ -71,7 +71,7 @@ text_sensor:
     source: {{url: "{self.heating.as_uri()}", ref: main}}
     name: My Heating
     filters:
-      - lambda: return x.substr(0, 8);
+      - lambda: return x.substr(0, 5);
 """, source=f'{{type: git, url: "{plugin.as_uri()}", ref: main}}', build=True)
         program = self.root / "data/build/auto-test/.pioenvs/auto-test/program"
         boot = self.root / "boot.log"
@@ -92,7 +92,7 @@ text_sensor:
         diagnostic = api.EntityCategory.DIAGNOSTIC
         self.assertCountEqual(sensors, [
             ("base Git-Commit", diagnostic, self.current),
-            ("My Heating", diagnostic, self.heating_sha[:8]),
+            ("My Heating", diagnostic, self.heating_sha[:5]),
             ("plugin Git-Commit", diagnostic, component_sha),
             ("remote_driver Git-Commit", diagnostic, remote_sha),
             ("local_driver Git-Commit", diagnostic, local_sha),

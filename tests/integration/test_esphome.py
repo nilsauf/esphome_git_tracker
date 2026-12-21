@@ -167,7 +167,7 @@ text_sensor:
         self.assertEqual(cpp.count("->set_commit("), 1)
         self.assertIn(f"(Driver) = {first}", log)
         git(repo, "commit", "-qm", "Package update", "--allow-empty")
-        second = git(repo, "rev-parse", "HEAD")
+        second = git(repo, "rev-parse", "--short", "HEAD")
         cpp, log = self.generate(yaml)
         self.assertIn("Unterschiedliche Commits für shared_driver@main", log)
         self.assertEqual(cpp.count("->set_commit("), 2)
@@ -203,7 +203,7 @@ text_sensor:
         git(self.root, "commit", "-qm", "Copy tracker into device configuration")
         cpp, log = self.generate(self.packages + "git_tracker:\n")
         self.assertIn("Git Tracker (Git metadata unavailable)", log)
-        self.assertNotIn(git(self.root, "rev-parse", "HEAD"), cpp)
+        self.assertNotIn(git(self.root, "rev-parse", "--short", "HEAD"), cpp)
 
     def test_nested_duplicate_and_distinct_refs(self):
         cpp, log = self.generate(self.packages + "git_tracker:\n")
@@ -245,14 +245,14 @@ text_sensor:
     name: My Heating
     entity_category: config
     filters:
-      - lambda: return x.substr(0, 8);
+      - lambda: return x.substr(0, 5);
 """
         for sections in ["git_tracker:\n" + manual, manual + "git_tracker:\n"]:
             cpp, log = self.generate(self.packages + sections)
             self.assertEqual(cpp.count("->set_commit("), 2)
             self.assertIn(f"(My Heating) = {self.heating_sha}", log)
             self.assertIn("category:config", cpp)
-            self.assertIn("x.substr(0, 8)", cpp)
+            self.assertIn("x.substr(0, 5)", cpp)
         for option in ["track: {packages: false}", "exclude: [base, heating]",
                        f'exclude: ["{self.base.as_uri()}"]']:
             cpp, log = self.generate(self.packages + f"git_tracker:\n  {option}\n" + manual)
@@ -267,7 +267,7 @@ text_sensor:
         released = self.commit(plugin)
         git(plugin, "tag", "v1")
         git(plugin, "commit", "-qm", "Newer", "--allow-empty")
-        latest = git(plugin, "rev-parse", "HEAD")
+        latest = git(plugin, "rev-parse", "--short", "HEAD")
         src = f'{{type: git, url: "{plugin.as_uri()}", ref: v1}}'
         packages = self.packages + f"""\
   settings:
@@ -287,8 +287,9 @@ text_sensor:
         _, sha, source, config = self.shared_tracker()
         cpp, log = self.generate(config, source)
         self.assertEqual(cpp.count("->set_commit("), 1)
-        self.assertIn(f"(My Package) = {sha}", log)
-        self.assertIn(f"Git Tracker = {sha}", log)
+        self.assertIn(f'->set_commit("{sha}")', cpp)
+        self.assertIn(f"(My Package) = {sha}  [plugin@main]", log)
+        self.assertIn(f"Git Tracker = {sha}  [plugin@main]", log)
         self.assertNotIn("Unterschiedliche Commits", log)
 
     def test_self_keeps_distinct_cached_revision_with_manual_package(self):
@@ -296,9 +297,11 @@ text_sensor:
         self.generate(config, source)
         # Only the package refreshes. The tracker code stays on its first checkout.
         git(plugin, "commit", "-qm", "Package update", "--allow-empty")
-        second = git(plugin, "rev-parse", "HEAD")
+        second = git(plugin, "rev-parse", "--short", "HEAD")
         cpp, log = self.generate(config, source)
-        self.assertIn("Unterschiedliche Commits für plugin@main", log)
+        self.assertIn(
+            f"Unterschiedliche Commits für plugin@main: packages={second}, self={first}", log
+        )
         self.assertIn(f"Git Tracker = {first}", log)
         self.assertIn(f"(My Package) = {second}", log)
         self.assertEqual(cpp.count("->set_commit("), 2)
@@ -328,10 +331,10 @@ text_sensor:
     name: Heating short
     source: *repo
     filters:
-      - lambda: return x.substr(0, 7);
+      - lambda: return x.substr(0, 5);
 """)
         self.assertEqual(cpp.count(f'->set_commit("{self.heating_sha}")'), 2)
-        self.assertIn("x.substr(0, 7)", cpp)
+        self.assertIn("x.substr(0, 5)", cpp)
         self.assertIn("tracked Git sources (1)", log)
         self.assertIn(f"(Heating long, Heating short) = {self.heating_sha}", log)
 

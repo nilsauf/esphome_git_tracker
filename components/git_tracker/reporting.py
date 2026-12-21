@@ -16,7 +16,7 @@ def _tracker_line(tracker: Snapshot | None) -> str:
     source, revision = tracker.source, tracker.revision
     origin = "local checkout" if source.local_tracker else source.log_name
     version = f" {revision.tag}" if revision.tag else ""
-    return f"Git Tracker{version} = {revision.sha}  [{origin}]"
+    return f"Git Tracker{version} = {revision.short_sha}  [{origin}]"
 
 
 def _entry_line(entry: TrackedSource) -> str:
@@ -30,7 +30,7 @@ def _entry_line(entry: TrackedSource) -> str:
     if any(s.revision.dirty for s in group):
         details.append("dirty")
     return (
-        f"Git Tracker [{kinds}] ({', '.join(entry.names)}) = {entry.revision.sha}"
+        f"Git Tracker [{kinds}] ({', '.join(entry.names)}) = {entry.revision.short_sha}"
         f"  [{', '.join(details)}]"
     )
 

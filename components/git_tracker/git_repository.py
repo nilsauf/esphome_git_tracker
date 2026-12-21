@@ -30,6 +30,14 @@ class GitRepository:
         return sha
 
     @cached_property
+    def _short_head(self):
+        # Abbreviate the captured commit even if HEAD moves during the build.
+        short = self._git("rev-parse", "--short", self._head).strip()
+        if not short or not self._head.startswith(short):
+            raise RepositoryError("Invalid abbreviated Git commit ID.")
+        return short
+
+    @cached_property
     def branch(self) -> str | None:
         ref = self._git("rev-parse", "--abbrev-ref", "HEAD").strip()
         return None if ref == "HEAD" else ref
@@ -74,4 +82,4 @@ class GitRepository:
         except (RepositoryError, OSError, UnicodeError):
             # Tags are optional, but never silently guess a missing commit.
             tag = None
-        return Revision(sha, tag, self._dirty if dirty else False)
+        return Revision(sha, self._short_head, tag, self._dirty if dirty else False)

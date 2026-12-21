@@ -84,4 +84,4 @@ async def register_sensor(config, entry):
         CORE.add_job(_log_versions, context, config[CONF_ID])
     var = await text_sensor.new_text_sensor(config)
     await cg.register_component(var, config)
-    cg.add(var.set_commit(entry.revision.sha))
+    cg.add(var.set_commit(entry.revision.short_sha))

@@ -38,7 +38,7 @@ Run this Bash test from the project root with ESPHome and Git installed. It load
 ```bash
 set -eu
 work=$(mktemp -d)
-expected=$(git rev-parse HEAD)
+expected=$(git rev-parse --short HEAD)
 cat > "$work/test.yaml" <<YAML
 esphome:
   name: git-tracker-test
@@ -56,7 +56,7 @@ YAML
 export ESPHOME_DATA_DIR="$work/data"
 esphome config "$work/test.yaml"
 esphome compile --only-generate "$work/test.yaml" > "$work/build.log" 2>&1
-grep -F "Git Tracker " "$work/build.log" | grep -F "$expected"
+grep -F "Git Tracker " "$work/build.log" | grep -F " = $expected  ["
 grep -F -- "->set_commit(\"$expected\")" "$work/data/build/git-tracker-test/src/main.cpp"
 ```
 
