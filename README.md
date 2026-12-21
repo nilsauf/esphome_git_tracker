@@ -226,3 +226,20 @@ ESPHome caches packages and external components separately. To check for updates
 The component uses internal ESPHome functions. Testing covered ESPHome 2026.12.1 with local Git repositories, a native host build, and ESP32 code generation. Testing in the Home Assistant add-on and on physical hardware is still pending.
 
 See the examples for [automatic tracking](examples/track-all.yaml), [local loading](examples/beispiel.yaml), [shorthand syntax](examples/kurzform.yaml), [a Git component](examples/git.yaml), and [a Git package](examples/git-paket.yaml).
+
+## Run the tests
+
+[GitHub Actions](.github/workflows/tests.yml) runs the full suite on every push to any branch or tag. It builds ESP32 firmware for `esp32dev` and runs the native host firmware on Linux. Tests compare the build and startup logs, read the sensors through the ESPHome API and check the values against local Git commits. No Home Assistant instance, hardware or repository secrets are required.
+
+To run the tests locally, use a Git checkout, Python 3.12 in a virtual environment, Git and a C++20 compiler. From the repository root, run
+
+```bash
+python -m pip install -r tests/requirements.txt
+python -B -m unittest discover -s tests -v
+```
+
+By default, the local ESP32 test checks generated C++ without downloading the ESP32 toolchain. To compile the firmware as in CI, allow ESPHome to download ESP-IDF and its tools and run
+
+```bash
+PACKAGE_COMMIT_BUILD_ESP32=1 python -B -m unittest discover -s tests -v
+```

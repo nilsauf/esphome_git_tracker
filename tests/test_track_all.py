@@ -1,11 +1,15 @@
 """Integration checks with local Git packages and the actual ESPHome generator."""
 
+import asyncio
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import tempfile
 import unittest
+
+import aioesphomeapi as api
 
 PROJECT = Path(__file__).resolve().parents[1]
 
@@ -16,6 +20,38 @@ def git(repo, *args):
          "-c", "commit.gpgsign=false", *args],
         cwd=repo, text=True,
     ).strip()
+
+
+async def read_sensors(port):
+    """Wait for startup and the initial state of every API text sensor."""
+    async with asyncio.timeout(15):
+        while True:
+            client = api.APIClient("127.0.0.1", port)
+            try:
+                await client.connect(login=True)
+                break
+            except api.APIConnectionError:
+                await asyncio.sleep(0.1)
+        try:
+            entities, _ = await client.list_entities_services()
+            sensors = [e for e in entities if isinstance(e, api.TextSensorInfo)]
+            pending = {e.key for e in sensors}
+            values = {}
+            ready = asyncio.Event()
+
+            def receive(state):
+                if isinstance(state, api.TextSensorState) and state.key in pending:
+                    values[state.key] = state.state
+                    pending.remove(state.key)
+                    if not pending:
+                        ready.set()
+
+            if pending:
+                client.subscribe_states(receive)
+                await ready.wait()
+            return [(e.name, e.entity_category, values[e.key]) for e in sensors]
+        finally:
+            await client.disconnect()
 
 
 class TrackAllTest(unittest.TestCase):
@@ -58,20 +94,24 @@ packages:
         git(repo, "commit", "-qm", "Initial")
         return git(repo, "rev-parse", "HEAD")
 
-    def generate(self, yaml, source="components", error=None):
+    def generate(self, yaml, source="components", error=None, *, target="host:", build=False):
         config = self.root / "device.yaml"
         config.write_text(f"""\
 esphome:
   name: auto-test
-host:
+  compile_process_limit: 4
+{target}
 logger:
 external_components:
   - source: {source}
     components: [package_commit]
 {yaml}
 """)
+        command = ["esphome", "compile"]
+        if not build:
+            command.append("--only-generate")
         run = subprocess.run(
-            ["esphome", "compile", "--only-generate", str(config)],
+            [*command, str(config)],
             cwd=self.root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             env={**os.environ, "ESPHOME_DATA_DIR": str(self.root / "data")},
         )
@@ -82,6 +122,70 @@ external_components:
         self.assertEqual(run.returncode, 0, run.stdout)
         cpp = (self.root / "data/build/auto-test/src/main.cpp").read_text()
         return cpp, run.stdout
+
+    def test_sensor_yaml_reports_repository_head(self):
+        cpp, log = self.generate(f"""\
+packages:
+  commit_sensor:
+    url: "{PROJECT.as_uri()}"
+    files: [sensor.yaml]
+""")
+        expected = git(PROJECT, "rev-parse", "HEAD")
+        self.assertIn(f'->set_commit("{expected}")', cpp)
+        self.assertIn(f"({PROJECT.name} Git-Commit) = {expected}", log)
+
+    def test_esp32_firmware(self):
+        cpp, log = self.generate(
+            self.packages + "package_commit:\n",
+            target="""\
+esp32:
+  board: esp32dev
+api:
+wifi:
+  ssid: "testnetwork"
+  password: 'examplepassword'""",
+            build=os.environ.get("PACKAGE_COMMIT_BUILD_ESP32") == "1",
+        )
+        self.assertEqual(cpp.count("->set_commit("), 2)
+        for sha in [self.current, self.heating_sha]:
+            self.assertIn(f'->set_commit("{sha}")', cpp)
+            self.assertIn(sha, log)
+
+    def test_host_api_reports_actual_commits(self):
+        plugin = self.root / "plugin"
+        shutil.copytree(PROJECT / "components", plugin / "components")
+        component_sha = self.commit(plugin)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        self.generate(self.packages + f"""\
+api:
+  port: {port}
+package_commit:
+  include_self: true
+text_sensor:
+  - platform: package_commit
+    source: {{url: "{self.heating.as_uri()}", ref: main}}
+    name: My Heating
+    filters:
+      - lambda: return x.substr(0, 8);
+""", source=f'{{type: git, url: "{plugin.as_uri()}", ref: main}}', build=True)
+        program = self.root / "data/build/auto-test/.pioenvs/auto-test/program"
+        with subprocess.Popen([program], cwd=self.root, stdout=subprocess.DEVNULL) as device:
+            try:
+                sensors = asyncio.run(read_sensors(port))
+            finally:
+                device.terminate()
+                try:
+                    device.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    device.kill()
+        diagnostic = api.EntityCategory.DIAGNOSTIC
+        self.assertCountEqual(sensors, [
+            ("base Git-Commit", diagnostic, self.current),
+            ("My Heating", diagnostic, self.heating_sha[:8]),
+            ("plugin Git-Commit", diagnostic, component_sha),
+        ])
 
     def test_nested_duplicate_and_distinct_refs(self):
         cpp, log = self.generate(self.packages + "package_commit:\n")
