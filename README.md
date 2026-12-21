@@ -8,7 +8,7 @@ For `github://user/heating/common.yaml@main`, look for **user⁄heating Git-Comm
 
 You need a working device YAML file with the ESPHome API enabled and a package hosted in Git. The examples below are snippets for that file.
 
-1. Extract the ZIP. Copy the [components/package_commit](components/package_commit) directory and all three files into `/config/esphome/components/package_commit/`. This example assumes that your device YAML file is directly under `/config/esphome/`.
+1. Extract the ZIP. Copy the [components/package_commit](components/package_commit) directory and all its files into `/config/esphome/components/package_commit/`. This example assumes that your device YAML file is directly under `/config/esphome/`.
 2. Open your device YAML file in ESPHome Device Builder. If you already use a Git package, keep its existing entry. Otherwise, replace `user/heating/common.yaml@main` with your package source.
 3. Add the entries below. For sections that already exist, merge in the missing entries so each top-level YAML key appears only once.
 
@@ -27,15 +27,17 @@ package_commit:
 
 Compile and install the firmware. Search the build log for `Package Commit`. After the device restarts, compare the ID in the log with the sensor value in Home Assistant. The configuration above displays the full hash in both places.
 
-## Track all Git packages
+## Track Git packages and external components
 
-The empty top-level `package_commit:` section enables automatic tracking. It creates a diagnostic text sensor for each distinct package URL and Git ref, including packages loaded by other packages. Several YAML files from the same checkout share a sensor. If you add another Git package, its sensor appears after you build and install the new firmware.
+The empty top-level `package_commit:` section enables automatic tracking. It creates diagnostic text sensors for Git packages, nested packages and Git sources under `external_components`. To keep the earlier package-only behavior, set `track_external_components: false`. Several YAML files from the same checkout share a sensor. If you add another Git package, its sensor appears after you build and install the new firmware.
 
 To switch from the single-sensor setup, replace the bare `text_sensor` entry or the import of `sensor.yaml` with `package_commit:`. Keep your package sources and `external_components`. Existing configurations without the new top-level section retain their original behavior.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `track_all` | `true` | Automatically register Git packages. Set to `false` to keep just manual sensors and any requested component sensor. |
+| `track_all` | `true` | Automatically register Git packages. Also sets the default for external Git components. |
+| `track_external_components` | Same as `track_all` | Track ESPHome-managed Git sources under `external_components`. Set this to `true` with `track_all: false` to track external Git components without packages. |
+| `track_local_repositories` | `false` | Track Git repositories containing local components declared under `external_components`. Independent of the other two switches. |
 | `include_self` | `false` | Add a sensor for the commit of the component code itself. This works even if you load the component only through `external_components`. It requires an actual Git checkout. |
 | `exclude` | `[]` | Skip automatic sensors for matching repositories across all refs. Use an exact path such as `user/repo`, a full clone URL for a specific server, or the directory name for a local Git source. |
 
@@ -63,11 +65,31 @@ text_sensor:
     name: "Heating firmware"
 ```
 
-An explicit sensor for a package takes precedence over automatic generation, even if its repository is excluded. Its name, icon, category and filters still apply. Use `source` to identify the package when several are loaded. The exclusion list only affects sensor generation. ESPHome still loads the packages.
+An explicit sensor for a source takes precedence over automatic generation, even if its repository is excluded. Its name, icon, category and filters still apply. Use `source` to identify the package when several are loaded. The exclusion list only affects sensor generation. ESPHome still loads the packages.
 
 If automatic names collide, the component adds the ref, then the host if needed. For example, two branches may appear as `user⁄base Git-Commit (main)` and `user⁄base Git-Commit (dev)`. Use explicit names to keep entity names stable when changing branches.
 
-The automatic list covers Git sources loaded through `packages`. It ignores local `!include` files and other external components. The optional component sensor uses the actual code checkout, even if a package from that repository uses a different ref. Its commit still appears separately in the log.
+The optional `include_self` sensor uses the actual tracker checkout, even if a package from that repository uses a different ref. Its commit still appears separately in the log.
+
+### Track external components and local repositories
+
+Keep your existing `external_components` entries. You can use this configuration even without any Git packages.
+
+```yaml
+package_commit:
+  track_external_components: true
+  track_local_repositories: true
+```
+
+ESPHome-managed Git sources include GitHub shorthand, other Git servers and `type: git` with a `file://` URL. The tracker reads the checkout that ESPHome already prepared. It never refreshes that checkout itself.
+
+For a local path, the tracker checks the components allowed by the source's `components` list, or all available components when omitted. Each module's nearest Git checkout must contain its `__init__.py` at HEAD. Plain copies are skipped. The tracker does not scan unrelated repositories, local YAML includes or the configuration directory for other projects. The local name comes from the repository directory. Use that name in `exclude`.
+
+If a local checkout has staged or unstaged changes to tracked files anywhere in the repository, the build and startup logs show `dirty`. Untracked files are ignored. The sensor still publishes HEAD. Uncommitted edits cannot be reconstructed from that hash. For external and local components the logs also include an exact Git tag if available.
+
+**Shared repositories.** ESPHome keeps separate caches for packages and external components. For the same repository and ref, identical commits share an automatic sensor. If the checkouts differ, the build warns and creates separate sensors labeled `[packages]` and `[external_components]`. Different refs retain their own sensors.
+
+To override the name or filters, use a manual `text_sensor` with the same `source`. A GitHub component shorthand without a YAML filename or a block with `type: git`, `url` and optional `ref` selects the external checkout. An untyped URL and ref selects the package first. For a local source, use `type: local` and `path`. If one directory contains multiple repositories, specify the module subdirectory. See the [complete example](examples/externe-komponenten.yaml).
 
 ## Check all tracked versions during the build and at startup
 
@@ -80,7 +102,7 @@ INFO Package Commit (team⁄repo Git-Commit) = 91b4be230b0350eceb012c4795f304d98
 INFO Package Commit (Extras Git-Commit, Extras short) = 274ea83db16c5e118d8466ddb3ef468781012f46  [gitlab.com/user/repo@main]
 ```
 
-Each repository URL and ref combination appears once, with all associated sensor names. Different branches or tags get separate lines. An omitted ref appears as `HEAD`. The log always shows the full commit embedded in the firmware, even when a sensor filter shortens the value in Home Assistant.
+Each tracked checkout appears with its associated sensor names. Matching automatic sources share one line. Different branches or tags get separate lines. An omitted ref appears as `HEAD`. The log always shows the full commit embedded in the firmware, even when a sensor filter shortens the value in Home Assistant.
 
 The first line identifies the component code loaded through `external_components`. It reports the full commit and, when available, a Git tag pointing directly at that commit. An explicitly fetched matching tag takes priority. An untagged commit shows only the hash and source. The component never fetches tags or infers a release from a branch name.
 

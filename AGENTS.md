@@ -15,7 +15,9 @@ These instructions apply to the entire project, including documentation and exam
 ## Project layout
 
 - [README.md](README.md) explains installation, configuration, and limitations for users. Keep the German examples in [examples](examples) up to date when the interface changes.
-- [text_sensor.py](components/package_commit/text_sensor.py) validates the configuration, selects the package, sets the display name, and reads the commit during C++ code generation.
+- [__init__.py](components/package_commit/__init__.py) selects automatic sensors, reconciles manual overrides and compares cached commits.
+- [sources.py](components/package_commit/sources.py) resolves package, external and local sources and reads Git metadata.
+- [text_sensor.py](components/package_commit/text_sensor.py) validates manual sensors, sets display names and generates the sensor and logging code.
 - [package_commit.h](components/package_commit/package_commit.h) publishes the embedded value once at startup. [sensor.yaml](sensor.yaml) enables the sensor with its default settings.
 
 ## Behavior to preserve
