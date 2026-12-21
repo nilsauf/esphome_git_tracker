@@ -20,7 +20,8 @@ from esphome.core import CORE, EsphomeError, coroutine_with_priority
 from esphome.coroutine import CoroPriority
 from esphome.cpp_generator import LambdaExpression
 
-from . import get_plan, sources
+from . import get_plan
+from .catalog import get_catalog
 from .model import SourceKind
 from .tracking import sensor_name
 
@@ -50,7 +51,7 @@ def _default_name(config):
         return config
     source = SOURCE_SCHEMA(config[CONF_SOURCE]) if CONF_SOURCE in config else None
     try:
-        resolved = sources.resolve_source(source)
+        resolved = get_catalog().resolve(source)
         name = sensor_name(resolved, cv.NAME_MAX_LENGTH)
     except (EsphomeError, ValueError) as exc:
         raise cv.Invalid(str(exc)) from exc
@@ -120,7 +121,7 @@ async def _log_versions(plan, reporter_id):
 
 async def to_code(config):
     try:
-        source = sources.resolve_source(config.get(CONF_SOURCE))
+        source = get_catalog().resolve(config.get(CONF_SOURCE))
         entry = get_plan().for_source(source)
     except ValueError as exc:
         raise EsphomeError(str(exc)) from exc

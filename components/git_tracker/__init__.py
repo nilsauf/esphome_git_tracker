@@ -6,14 +6,14 @@ import esphome.config_validation as cv
 from esphome.const import CONF_NAME, CONF_PLATFORM, CONF_SOURCE
 from esphome.core import CORE, EsphomeError
 
-from . import sources
+from .catalog import get_catalog
 from .tracking import TrackOptions, create_tracking_plan, sensor_name
 
 AUTO_LOAD = ["text_sensor"]
 _LOGGER = logging.getLogger(__name__)
 
 
-def _manual_sensors():
+def _manual_sensors(catalog):
     from .text_sensor import SOURCE_SCHEMA
 
     # The merged YAML is available before validation, regardless of section order.
@@ -24,32 +24,21 @@ def _manual_sensors():
         if not isinstance(entry, dict) or entry.get(CONF_PLATFORM) != "git_tracker":
             continue
         selector = SOURCE_SCHEMA(entry[CONF_SOURCE]) if CONF_SOURCE in entry else None
-        source = sources.resolve_source(selector)
+        source = catalog.resolve(selector)
         name = entry.get(CONF_NAME)
         if CONF_NAME not in entry:
             name = sensor_name(source, cv.NAME_MAX_LENGTH)
         yield source, name or str(entry.get("id") or "")
 
 
-def _automatic_sources(options):
-    if options.packages:
-        packages = sources.package_sources()
-        if packages is None:
-            raise cv.Invalid("Diese ESPHome-Version unterstützt track.packages nicht.")
-        yield from packages
-    if options.external_components or options.local_repositories:
-        yield from sources.external_sources(
-            managed=options.external_components, local=options.local_repositories
-        )
-
-
 def get_plan(options=None):
     if "git_tracker_plan" not in CORE.data:
         # A standalone text_sensor platform has no automatic sources.
         options = options or TrackOptions(packages=False, external_components=False)
+        catalog = get_catalog()
         plan = create_tracking_plan(
-            options, tuple(_automatic_sources(options)), tuple(_manual_sensors()),
-            sources.tracker_snapshot(), sources.revision, limit=cv.NAME_MAX_LENGTH,
+            options, catalog.discover(options), tuple(_manual_sensors(catalog)),
+            catalog.tracker, catalog.revision, limit=cv.NAME_MAX_LENGTH,
         )
         for message in plan.warnings:
             _LOGGER.warning("git_tracker: %s", message)

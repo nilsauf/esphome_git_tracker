@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from components.git_tracker.git_repository import GitRepository, RepositoryError
-from components.git_tracker.sources import _run_git
+from components.git_tracker.catalog import _run_git
 
 
 class GitRepositoryTest(unittest.TestCase):

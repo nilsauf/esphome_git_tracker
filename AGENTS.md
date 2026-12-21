@@ -16,7 +16,7 @@ These instructions apply to the entire project, including documentation and exam
 
 - [README.md](README.md) explains installation, configuration, and limitations for users. Keep the German examples in [examples](examples) up to date when the interface changes.
 - [__init__.py](components/git_tracker/__init__.py) selects automatic sensors, reconciles manual overrides and compares cached commits.
-- [sources.py](components/git_tracker/sources.py) resolves package, external and local sources and reads Git metadata.
+- [catalog.py](components/git_tracker/catalog.py) resolves package, external and local sources and reads Git metadata.
 - [text_sensor.py](components/git_tracker/text_sensor.py) validates manual sensors, sets display names and generates the sensor and logging code.
 - [git_tracker.h](components/git_tracker/git_tracker.h) publishes the embedded value once at startup. [sensor.yaml](sensor.yaml) enables the sensor with its default settings.
 
