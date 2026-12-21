@@ -26,7 +26,7 @@ English is the primary language of this project. Use English for comments, docst
 
 ## Behavior to preserve
 
-- Read `HEAD` from each checkout that ESPHome uses. Compare the actual commits even for a manual package sharing the tracker URL and ref. Retain both sensors and warn if the commits differ. Keep the four `git_tracker.track` switches independent. By default enable packages and external Git components, and disable local repositories and the tracker itself. The sensor must never update the checkout or query the remote for its latest commit. Report a clear error if the source is missing or ambiguous.
+- Read `HEAD` from each checkout that ESPHome uses. Compare the actual commits even for a manual package sharing the tracker URL and ref. Retain both sensors and warn if the commits differ. Keep the four `git_tracker.track` switches independent. By default enable packages, external Git components and the tracker itself, and disable local repositories. The sensor must never update the checkout or query the remote for its latest commit. Report a clear error if the source is missing or ambiguous.
 - An explicit `source` takes precedence. During automatic selection, skip the component's own Git repository if another package source is available. Use the original URL and ref for the cache key.
 - Generate the default name from the full repository path, using `⁄` (U+2044) as the separator. Respect custom names and categories. The defaults are `diagnostic` and `mdi:git`. Keep credentials and local directory paths out of names and messages.
 - When updating ESPHome, check the internal functions that handle package sources, external components, and cache paths. Document the version you actually tested.
@@ -50,8 +50,6 @@ external_components:
       path: "$PWD/components"
     components: [git_tracker]
 git_tracker:
-  track:
-    self: true
 YAML
 export ESPHOME_DATA_DIR="$work/data"
 esphome config "$work/test.yaml"

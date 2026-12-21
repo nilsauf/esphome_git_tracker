@@ -54,7 +54,7 @@ class TrackerContext:
     def plan(self, options: TrackOptions | None = None) -> TrackingPlan:
         if self._plan is None:
             # Standalone text_sensor platforms have no automatic sources.
-            options = options or TrackOptions(packages=False, external_components=False)
+            options = options or TrackOptions(packages=False, external_components=False, self=False)
             self._plan = create_tracking_plan(
                 options, self.catalog.discover(options), tuple(_manual_sensors(self.catalog)),
                 self.catalog.tracker, self.catalog.revision, limit=cv.NAME_MAX_LENGTH,

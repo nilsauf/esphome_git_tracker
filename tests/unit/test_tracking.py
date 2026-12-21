@@ -22,7 +22,7 @@ class PlanTest(unittest.TestCase):
 
         manual = [(self.external, "Long"), (self.external, "Short")]
         plan = create_tracking_plan(
-            TrackOptions(), [self.package, self.package, self.external], manual, None, read
+            TrackOptions(self=False), [self.package, self.package, self.external], manual, None, read
         )
         self.assertCountEqual(reads, [self.package, self.external])
         self.assertEqual(len(plan.entries), 1)
@@ -33,7 +33,7 @@ class PlanTest(unittest.TestCase):
 
     def test_exclude_before_git_access(self):
         plan = create_tracking_plan(
-            TrackOptions(exclude=("team/display",)), [self.package], [], None, self.fail
+            TrackOptions(self=False, exclude=("team/display",)), [self.package], [], None, self.fail
         )
         self.assertFalse(plan.entries)
 
@@ -42,7 +42,7 @@ class PlanTest(unittest.TestCase):
         package = Revision(prefix + "a" * 33, prefix)
         for sha, count in [(package.sha, 1), (prefix + "b" * 33, 2)]:
             plan = create_tracking_plan(
-                TrackOptions(self=True), [], [(self.package, "Manual")],
+                TrackOptions(), [], [(self.package, "Manual")],
                 Snapshot(self.tracker, Revision(sha, prefix)), lambda source: package,
             )
             self.assertEqual(len(plan.entries), count)

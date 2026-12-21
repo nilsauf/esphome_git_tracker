@@ -14,7 +14,7 @@ external_components:
 git_tracker:
 ```
 
-The empty `git_tracker:` section automatically tracks your existing Git packages and Git-based external components. If Git Tracker is your only Git source, add `track: {self: true}` under `git_tracker:` to create a sensor for the tracker itself.
+The empty `git_tracker:` section automatically tracks Git Tracker itself, your Git packages and Git-based external components. To disable the tracker's own sensor, set `track: {self: false}` under `git_tracker:`.
 
 Compile and install the firmware. Search the build log for `Git Tracker`. With the ESPHome API enabled, you can compare the hashes in the log with the sensors under **Diagnostics** on the device page in Home Assistant.
 
@@ -30,7 +30,7 @@ git_tracker:
     packages: true
     external_components: true
     local_repositories: false
-    self: false
+    self: true
   exclude: []
 ```
 
@@ -57,8 +57,6 @@ external_components:
     components: [git_tracker]
 
 git_tracker:
-  track:
-    self: true
   exclude:
     - user/test-repo
 
@@ -72,7 +70,7 @@ An explicit sensor for a source takes precedence over automatic generation, even
 
 If automatic names collide, the component adds the ref, then the host if needed. For example, two branches may appear as `user⁄base Git-Commit (main)` and `user⁄base Git-Commit (dev)`. Use explicit names to keep entity names stable when changing branches.
 
-The optional `track.self` sensor uses the actual tracker checkout, even if a package from that repository uses a different ref. Its commit still appears separately in the log. When a manual package sensor uses the same repository and ref, it replaces the tracker sensor only if both checkouts have the same commit. Otherwise the build warns and keeps both sensors.
+The `track.self` sensor uses the actual tracker checkout, even if a package from that repository uses a different ref. Its commit still appears separately in the log. When a manual package sensor uses the same repository and ref, it replaces the tracker sensor only if both checkouts have the same commit. Otherwise the build warns and keeps both sensors.
 
 ### Track external components and local repositories
 
@@ -84,6 +82,7 @@ git_tracker:
     packages: false
     external_components: true
     local_repositories: true
+    self: false
 ```
 
 ESPHome-managed Git sources include GitHub shorthand, other Git servers and `type: git` with a `file://` URL. The tracker reads the checkout that ESPHome already prepared. It never refreshes that checkout itself.
@@ -157,7 +156,7 @@ For private repositories, configure authentication for each Git source in ESPHom
 
 ### Load a local copy
 
-Copy [components/git_tracker](components/git_tracker) into a `components/` directory next to your device YAML. In the Home Assistant add-on, this is typically `/config/esphome/components/git_tracker/`. Replace the GitHub entry in `external_components` with the local source and keep `git_tracker:` for automatic tracking.
+Copy [components/git_tracker](components/git_tracker) into a `components/` directory next to your device YAML. In the Home Assistant add-on, this is typically `/config/esphome/components/git_tracker/`. Replace the GitHub entry in `external_components` with the local source. **Set `track.self` to `false` for a plain copy** because it has no Git checkout of its own.
 
 ```yaml
 external_components:
@@ -165,9 +164,13 @@ external_components:
       type: local
       path: components
     components: [git_tracker]
+
+git_tracker:
+  track:
+    self: false
 ```
 
-For a copy in the device configuration directory, the build log reports `Git metadata unavailable` for Git Tracker. Package sensors still work normally. To retain the tracker revision, set `path` to the `components/` directory of a separate Git Tracker checkout.
+For a copy in the device configuration directory, the build log reports `Git metadata unavailable` for Git Tracker. Package sensors still work normally. To include Git Tracker's own sensor, set `path` to the `components/` directory of a separate Git Tracker checkout and omit `self: false`.
 
 ## Select a package manually
 
@@ -253,9 +256,9 @@ Each snippet loads Git Tracker from GitHub and enables automatic tracking with `
 | --- | --- |
 | [Single GitHub package](examples/git.yaml) | Get started with one package and the default settings. |
 | [Long-form package URL](examples/eigener-git-server.yaml) | Load a single package from another Git server. |
-| [Two files, one sensor](examples/kurzform.yaml) | Load two YAML files from the same repository and branch. |
-| [Multiple package sources](examples/mehrere.yaml) | Get a sensor for each of two repositories using a full URL and GitLab shorthand. |
-| [Tracking options](examples/tracking.yaml) | Include Git Tracker itself and exclude one package repository. |
+| [Two files, one package sensor](examples/kurzform.yaml) | Load two YAML files from the same repository and branch. |
+| [Multiple package sources](examples/mehrere.yaml) | Get a sensor for each of two package repositories using a full URL and GitLab shorthand. |
+| [Tracking options](examples/tracking.yaml) | Keep the default switches and exclude one package repository. |
 | [External and local components](examples/externe-komponenten.yaml) | Track one driver from a Git server and another from a local checkout without using packages. |
 
 ## How Git Tracker builds the firmware

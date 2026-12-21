@@ -16,7 +16,7 @@ class ReportingTest(unittest.TestCase):
         sha = "abcdef01" * 5
         revisions = {package: Revision(sha, "abcdef0"), external: Revision(sha, "abcdef0", "v2")}
         plan = create_tracking_plan(
-            TrackOptions(), [external], [(package, "Heat 100%")], None, revisions.get
+            TrackOptions(self=False), [external], [(package, "Heat 100%")], None, revisions.get
         )
         self.assertEqual(build_report(plan), (
             "Git Tracker (Git metadata unavailable)",

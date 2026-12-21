@@ -15,7 +15,7 @@ class NamingTest(unittest.TestCase):
     def test_distinct_servers(self):
         sources = [Source(f"https://{host}/a/b.git", "feat/1") for host in ("one", "two")]
         plan = create_tracking_plan(
-            TrackOptions(), sources, [], None, lambda _: Revision("a" * 40, "a" * 7)
+            TrackOptions(self=False), sources, [], None, lambda _: Revision("a" * 40, "a" * 7)
         )
         self.assertEqual([entry.names[0] for entry in plan.entries], [
             "a⁄b Git-Commit (feat⁄1) [one]", "a⁄b Git-Commit (feat⁄1) [two]"

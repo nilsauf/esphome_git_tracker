@@ -64,7 +64,6 @@ api:
   port: {port}
 git_tracker:
   track:
-    self: true
     local_repositories: true
 text_sensor:
   - platform: git_tracker

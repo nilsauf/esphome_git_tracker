@@ -11,7 +11,7 @@ class TrackOptions:
     packages: bool = True
     external_components: bool = True
     local_repositories: bool = False
-    self: bool = False
+    self: bool = True
     exclude: tuple[str, ...] = ()
 
 
@@ -100,7 +100,10 @@ def create_tracking_plan(options, available, manual, tracker, read_revision, *, 
     snapshots = {}
     if options.self:
         if not own:
-            raise ValueError("track.self benötigt die Komponente als Git-Checkout.")
+            raise ValueError(
+                "track.self benötigt die Komponente als Git-Checkout. "
+                "Für eine lokale Kopie track.self auf false setzen."
+            )
         if not any(map(own.repository.matches, options.exclude)):
             candidates.append(own)
             snapshots[own] = tracker

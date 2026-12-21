@@ -30,7 +30,7 @@ TRACK_SCHEMA = cv.Schema(
         cv.Optional("packages", default=True): cv.boolean,
         cv.Optional("external_components", default=True): cv.boolean,
         cv.Optional("local_repositories", default=False): cv.boolean,
-        cv.Optional("self", default=False): cv.boolean,
+        cv.Optional("self", default=True): cv.boolean,
     }
 )
 

@@ -1,4 +1,4 @@
-# Git Tracker automatically creates one sensor for each of the two repositories.
+# Git Tracker creates a sensor for each package repository and one for itself.
 packages:
   common:
     url: https://git.example.org/team/repo.git
