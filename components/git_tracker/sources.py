@@ -1,7 +1,6 @@
 """Locate checkouts already loaded by ESPHome and snapshot their Git metadata."""
 
 from pathlib import Path
-import re
 
 from esphome import git
 from esphome.components import external_components, packages
@@ -16,7 +15,8 @@ from esphome.const import (
 )
 from esphome.core import CORE, EsphomeError
 
-from .model import RepositoryIdentity, Revision, Snapshot, Source, SourceKind
+from .git_repository import GitRepository, RepositoryError
+from .model import RepositoryIdentity, Snapshot, Source, SourceKind
 
 
 def _component_origin():
@@ -39,35 +39,12 @@ def _prefer_other_packages(loaded):
     return {key for key in loaded if RepositoryIdentity.from_url(key[0]) != own_id} or loaded
 
 
-def _head(repo):
-    sha = git.run_git_command(["git", "rev-parse", "--verify", "HEAD"], git_dir=repo).strip()
-    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", sha):
-        raise EsphomeError("Ungültige Git-Commit-ID im Paket-Checkout.")
-    return sha
-
-
-def _exact_tag(repo, sha, ref):
-    """Accept only a tag for this commit, never a branch or an ancestor's tag."""
-    tags = git.run_git_command(
-        ["git", "tag", "--points-at", sha, "--sort=-version:refname"], git_dir=repo
-    ).splitlines()
-    if ref:
-        requested = ref.removeprefix("refs/tags/")
-        if requested in tags:
-            return requested
-        # A shallow fetch of a specific tag can leave only FETCH_HEAD. Check the
-        # peeled commit as well, since annotated tags point at a tag object.
-        fetch = repo / ".git" / "FETCH_HEAD"
-        if fetch.is_file():
-            with fetch.open(encoding="utf-8", errors="replace") as stream:
-                record = stream.readline()
-            if record.partition("\t\t")[2].startswith(f"tag '{requested}' of "):
-                fetched = git.run_git_command(
-                    ["git", "rev-parse", "--verify", "FETCH_HEAD^{commit}"], git_dir=repo
-                )
-                if fetched.strip() == sha:
-                    return requested
-    return tags[0] if tags else None
+def _run_git(root, args):
+    """Keep ESPHome's repository isolation and suppress raw paths in errors."""
+    try:
+        return git.run_git_command(["git", *args], git_dir=root)
+    except (git.GitException, OSError) as exc:
+        raise RepositoryError("Git-Metadaten nicht lesbar.") from exc
 
 
 def tracker_snapshot():
@@ -82,28 +59,15 @@ def _read_tracker_snapshot():
     origin = _component_origin()
     managed = getattr(origin, "repo_dir", None)
     repo = Path(managed).resolve() if managed else Path(__file__).resolve().parents[2]
-    if not (repo / ".git").exists():
-        return None
-    try:
-        sha = _head(repo)
-        if not managed:
-            # A folder copied into an unrelated configuration repo must not
-            # inherit its commit. Require the tracked layout of this project.
-            files = ["components/git_tracker/text_sensor.py", "sensor.yaml"]
-            tracked = git.run_git_command(
-                ["git", "ls-tree", "--name-only", sha, "--", *files], git_dir=repo
-            )
-            if set(tracked.splitlines()) != set(files):
-                return None
-    except (git.GitException, EsphomeError, OSError):
-        return None
+    checkout = GitRepository(repo, _run_git)
     ref = origin.ref if origin else None
-    try:
-        tag = _exact_tag(repo, sha, ref)
-    except (git.GitException, OSError, UnicodeError):
-        tag = None
     url = origin.url if origin and origin.url else repo.as_uri()
-    return Snapshot(Source(url, ref, SourceKind.SELF, repo), Revision(sha, tag))
+    try:
+        if not managed and not checkout.contains("components/git_tracker/text_sensor.py", "sensor.yaml"):
+            return None
+        return Snapshot(Source(url, ref, SourceKind.SELF, repo), checkout.snapshot(ref))
+    except RepositoryError:
+        return None
 
 
 def package_sources():
@@ -119,19 +83,13 @@ def _local_source(directory):
         if not (root / ".git").exists():
             continue
         path = (directory / "__init__.py").relative_to(root).as_posix()
+        checkout = GitRepository(root, _run_git)
         try:
-            files = git.run_git_command(
-                ["git", "--literal-pathspecs", "ls-tree", "--name-only", "HEAD", "--", path],
-                git_dir=root,
-            )
-            if not files:
+            if not checkout.contains(path):
                 return None
-            ref = git.run_git_command(
-                ["git", "rev-parse", "--abbrev-ref", "HEAD"], git_dir=root
-            ).strip()
-        except (git.GitException, OSError):
+            return Source(root.as_uri(), checkout.branch, SourceKind.LOCAL, root)
+        except RepositoryError:
             return None
-        return Source(root.as_uri(), None if ref == "HEAD" else ref, SourceKind.LOCAL, root)
     return None
 
 
@@ -232,18 +190,9 @@ def _read_revision(source):
         key_fn = getattr(git, "_cache_key", None)
         key = key_fn(source.url, source.ref) if key_fn else f"{source.url}@{source.ref}"
         repo = Path(git._compute_destination_path(key, "packages")).resolve()
-    if not (repo / ".git").exists():
-        raise EsphomeError("Git-Checkout fehlt. Quelle und ESPHome-Version prüfen.")
-    sha = _head(repo)
-    if source.kind == SourceKind.PACKAGE:
-        return Revision(sha)
-    dirty = False
-    if source.kind == SourceKind.LOCAL:
-        dirty = bool(git.run_git_command(
-            ["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"],
-            git_dir=repo,
-        ).strip())
-    return Revision(sha, _exact_tag(repo, sha, source.ref), dirty)
+    return GitRepository(repo, _run_git).snapshot(
+        source.ref, tags=source.kind != SourceKind.PACKAGE, dirty=source.kind == SourceKind.LOCAL
+    )
 
 
 def revision(source):
@@ -254,7 +203,7 @@ def revision(source):
     if source not in cache:
         try:
             cache[source] = _read_revision(source)
-        except (git.GitException, OSError) as exc:
+        except RepositoryError as exc:
             raise EsphomeError(
                 f"Git-Version für {source.repository.log_name} nicht lesbar."
             ) from exc
