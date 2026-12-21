@@ -22,7 +22,7 @@ class Source:
 
     @property
     def local_tracker(self):
-        return self.kind == SourceKind.SELF and self.url == self.repo.as_uri()
+        return self.kind == SourceKind.SELF and self.repo is not None and self.url == self.repo.as_uri()
 
     @property
     def identity(self):
@@ -50,3 +50,13 @@ def repository_id(url):
 class Snapshot:
     source: Source
     revision: Revision
+
+
+def log_repository(url):
+    """Keep the host and repository, excluding userinfo, query and local paths."""
+    parsed = urlsplit(url)
+    path = parsed.path.rstrip("/")
+    if parsed.scheme == "file":
+        return path.rsplit("/", 1)[-1]
+    host = parsed.netloc.rpartition("@")[2]
+    return host + path.removesuffix(".git")

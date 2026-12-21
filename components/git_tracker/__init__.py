@@ -1,21 +1,21 @@
 """Generate one diagnostic text sensor per selected Git checkout at validation time."""
 
-from collections import Counter
 import logging
-from urllib.parse import unquote, urlsplit
 
 import esphome.config_validation as cv
 from esphome.const import CONF_NAME, CONF_PLATFORM, CONF_SOURCE
 from esphome.core import CORE, EsphomeError
 
-from . import sources, text_sensor as sensor
-from .model import repository_id
+from . import sources
+from .tracking import TrackOptions, create_tracking_plan, sensor_name
 
 AUTO_LOAD = ["text_sensor"]
 _LOGGER = logging.getLogger(__name__)
 
 
 def _manual_sensors():
+    from .text_sensor import SOURCE_SCHEMA
+
     # The merged YAML is available before validation, regardless of section order.
     entries = CORE.raw_config.get("text_sensor", [])
     if not isinstance(entries, list):
@@ -23,140 +23,52 @@ def _manual_sensors():
     for entry in entries:
         if not isinstance(entry, dict) or entry.get(CONF_PLATFORM) != "git_tracker":
             continue
-        source = sensor.SOURCE_SCHEMA(entry[CONF_SOURCE]) if CONF_SOURCE in entry else None
-        try:
-            key = sources.resolve_source(source)
-        except EsphomeError as exc:
-            raise cv.Invalid(str(exc)) from exc
-        name = entry[CONF_NAME] if CONF_NAME in entry else sensor._repository_sensor_name(key.url)
-        yield key, name
+        selector = SOURCE_SCHEMA(entry[CONF_SOURCE]) if CONF_SOURCE in entry else None
+        source = sources.resolve_source(selector)
+        name = entry.get(CONF_NAME)
+        if CONF_NAME not in entry:
+            name = sensor_name(source.url, cv.NAME_MAX_LENGTH)
+        yield source, name or str(entry.get("id") or "")
 
 
-def _excluded(url, rules):
-    parsed = urlsplit(url)
-    path = unquote(parsed.path).strip("/").removesuffix(".git")
-    if parsed.scheme == "file":
-        path = path.rsplit("/", 1)[-1]
-    return any(
-        repository_id(rule) == repository_id(url)
-        if "://" in rule
-        else rule.strip("/").removesuffix(".git") == path
-        for rule in rules
-    )
-
-
-def _auto_names(selected, manual_names):
-    """Disambiguate branches, tags and identically named repos on different hosts."""
-    counts = Counter(selected.values())
-    counts.update(manual_names)
-    names = {}
-    for key, name in selected.items():
-        if counts[name] > 1:
-            ref = key.ref or "HEAD"
-            name += " (" + ref.replace("/", "⁄") + ")"
-        names[key] = name
-    counts = Counter(names.values())
-    counts.update(manual_names)
-    used = set(manual_names)
-    for key, name in names.items():
-        if counts[name] > 1:
-            host = urlsplit(key.url).netloc.rpartition("@")[2]
-            name += f" [{host or 'local'}]"
-        base = name
-        number = 2
-        while name in used:
-            name = f"{base} ({number})"
-            number += 1
-        used.add(name)
-        yield name
-
-
-def _automatic_sources(track):
-    if track["packages"]:
+def _automatic_sources(options):
+    if options.packages:
         packages = sources.package_sources()
         if packages is None:
             raise cv.Invalid("Diese ESPHome-Version unterstützt track.packages nicht.")
         yield from packages
+    if options.external_components or options.local_repositories:
+        yield from sources.external_sources(
+            managed=options.external_components, local=options.local_repositories
+        )
 
-    managed = track["external_components"]
-    local = track["local_repositories"]
-    if managed or local:
-        yield from sources.external_sources(managed=managed, local=local)
 
-
-def _select(manual, candidates):
-    """Match across ESPHome's separate caches by repository, ref and actual HEAD."""
-    groups = {}
-    selected = {}
-    for item in dict.fromkeys([*manual, *candidates]):
-        commits = groups.setdefault(item.identity, {})
-        sha = sources.revision(item).sha
-        commits.setdefault(sha, []).append(item)
-
-    aliases = CORE.data["git_tracker_groups"] = {}
-    for commits in groups.values():
-        conflict = len(commits) > 1
-        if conflict:
-            example = next(iter(commits.values()))[0]
-            _LOGGER.warning(
-                "git_tracker: Unterschiedliche Commits für %s@%s: %s",
-                sources._log_repository(example.url), example.ref or "HEAD",
-                ", ".join(f"{items[0].kind}={sha}" for sha, items in commits.items()),
-            )
-        for items in commits.values():
-            # Manual entries are inserted first and keep all their custom options.
-            key = items[0]
-            aliases[key] = items
-            if key not in manual:
-                name = ("git_tracker Git-Commit" if key.local_tracker
-                        else sensor._repository_sensor_name(key.url))
-                if conflict:
-                    name += f" [{key.kind}]"
-                selected[key] = name
-    return selected
+def get_plan(options=None):
+    if "git_tracker_plan" not in CORE.data:
+        # A standalone text_sensor platform has no automatic sources.
+        options = options or TrackOptions(packages=False, external_components=False)
+        plan = create_tracking_plan(
+            options, tuple(_automatic_sources(options)), tuple(_manual_sensors()),
+            sources.tracker_snapshot(), sources.revision, limit=cv.NAME_MAX_LENGTH,
+        )
+        for message in plan.warnings:
+            _LOGGER.warning("git_tracker: %s", message)
+        CORE.data["git_tracker_plan"] = plan
+    return CORE.data["git_tracker_plan"]
 
 
 def _expand(config):
-    track = config["track"]
-    overrides = list(_manual_sensors())
-    manual = [key for key, _ in overrides]
-    manual_names = [name for _, name in overrides if isinstance(name, str)]
-    tracker = sources.tracker_snapshot()
-    origin = sources._component_origin()
-    own = tracker.source.url if tracker else getattr(origin, "url", None)
-    own_id = repository_id(own) if own else None
+    from . import text_sensor
 
     try:
-        available = list(_automatic_sources(track))
-        candidates = [
-            item for item in available
-            if repository_id(item.url) != own_id
-            and not _excluded(item.url, config["exclude"])
-        ]
-        if track["self"] and not (own and _excluded(own, config["exclude"])):
-            if tracker is None:
-                raise cv.Invalid("track.self benötigt die Komponente als Git-Checkout.")
-            # Compare actual HEADs in _select even for the same URL and ref.
-            candidates.append(tracker.source)
-        selected = _select(manual, candidates)
-    except EsphomeError as exc:
+        options = TrackOptions(**config["track"], exclude=tuple(config["exclude"]))
+        plan = get_plan(options)
+    except (EsphomeError, ValueError) as exc:
         raise cv.Invalid(str(exc)) from exc
 
-    if any(track.values()) and not selected and not manual:
-        if (
-            not available
-            and track["packages"]
-            and track["external_components"]
-            and not track["self"]
-        ):
-            raise cv.Invalid("Keine Git-Pakete oder externen Git-Quellen gefunden.")
-        _LOGGER.warning("git_tracker: Keine Git-Quellen für die automatische Auswahl.")
-
-    # Keep raw URLs out of the expanded YAML and generated C++ comments.
-    CORE.data["git_tracker_auto_sources"] = list(selected)
+    # The plan holds checkout metadata outside generated YAML and C++ comments.
     config["sensors"] = [
-        sensor.CONFIG_SCHEMA({CONF_NAME: name})
-        for name in _auto_names(selected, manual_names)
+        text_sensor.CONFIG_SCHEMA({CONF_NAME: entry.names[0]}) for entry in plan.automatic
     ]
     return config
 
@@ -183,6 +95,7 @@ CONFIG_SCHEMA = cv.All(
 
 
 async def to_code(config):
-    keys = CORE.data["git_tracker_auto_sources"]
-    for entry, key in zip(config["sensors"], keys, strict=True):
-        await sensor.register_sensor(entry, key)
+    from . import text_sensor
+
+    for entity, entry in zip(config["sensors"], get_plan().automatic, strict=True):
+        await text_sensor.register_sensor(entity, entry)

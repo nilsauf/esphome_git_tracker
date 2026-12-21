@@ -1,7 +1,6 @@
 """Git-Commit eines bereits geladenen ESPHome-Checkouts, ohne Fetch oder Pull."""
 
 import logging
-from urllib.parse import unquote, urlsplit
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -21,8 +20,9 @@ from esphome.core import CORE, EsphomeError, coroutine_with_priority
 from esphome.coroutine import CoroPriority
 from esphome.cpp_generator import LambdaExpression
 
-from . import sources
-from .model import SourceKind
+from . import get_plan, sources
+from .model import SourceKind, log_repository
+from .tracking import sensor_name
 
 _LOGGER = logging.getLogger(__name__)
 GitCommitSensor = cg.esphome_ns.namespace("git_tracker").class_(
@@ -44,26 +44,6 @@ SOURCE_SCHEMA = cv.Any(
 )
 
 
-def _repository_sensor_name(url):
-    """Keep the full remote namespace without exposing credentials or local directories."""
-    parsed = urlsplit(url)
-    path = unquote(parsed.path).strip("/")
-    if parsed.scheme == "file":
-        path = path.rsplit("/", 1)[-1]
-    # ESPHome reserves ASCII "/" for URLs and uses U+2044 in entity names.
-    repo = path.removesuffix(".git").replace("/", "\u2044")
-    if not repo:
-        return "Git-Commit"
-    limit = getattr(cv, "NAME_MAX_LENGTH", 120)
-    if len(repo.encode("utf-8")) > limit:
-        raise cv.Invalid(
-            f"Vollständiger Repository-Name länger als {limit} UTF-8-Bytes. "
-            "Bitte einen kürzeren Namen über 'name' angeben."
-        )
-    label = f"{repo} Git-Commit"
-    return label if len(label.encode("utf-8")) <= limit else repo
-
-
 def _default_name(config):
     """Supply a name before ESPHome handles missing names and ID-only entities."""
     if not isinstance(config, dict) or CONF_NAME in config:
@@ -71,10 +51,11 @@ def _default_name(config):
     source = SOURCE_SCHEMA(config[CONF_SOURCE]) if CONF_SOURCE in config else None
     try:
         url = sources.resolve_source(source).url
-    except EsphomeError as exc:
+        name = sensor_name(url, cv.NAME_MAX_LENGTH)
+    except (EsphomeError, ValueError) as exc:
         raise cv.Invalid(str(exc)) from exc
     result = config.copy()
-    result[CONF_NAME] = _repository_sensor_name(url)
+    result[CONF_NAME] = name
     return result
 
 
@@ -89,7 +70,7 @@ CONFIG_SCHEMA = cv.All(
 
 
 @coroutine_with_priority(CoroPriority.FINAL)
-async def _log_versions(versions, reporter_id):
+async def _log_versions(plan, reporter_id):
     """Share the same summary between the build log and ESPHome's config dump."""
     statements = []
 
@@ -99,38 +80,36 @@ async def _log_versions(versions, reporter_id):
         statement = cg.statement(cg.global_ns.ESP_LOGI("git_tracker", fmt, *args))
         statements.append(str(statement))
 
-    tracker = sources.tracker_snapshot()
+    tracker = plan.tracker
     if tracker:
         sha, tag = tracker.revision.sha, tracker.revision.tag
         origin = tracker.source
         source = "local checkout"
         if not origin.local_tracker:
-            source = f"{sources._log_repository(origin.url)}@{origin.ref or 'HEAD'}"
+            source = f"{log_repository(origin.url)}@{origin.ref or 'HEAD'}"
         version = f" {tag}" if tag else ""
         report("Git Tracker%s = %s  [%s]", version, sha, source)
     else:
         report("Git Tracker (Git metadata unavailable)")
     # The component already has its own line, including when exposed as a sensor.
-    report("Git Tracker: tracked Git sources (%d)", sum(key.kind != SourceKind.SELF for key in versions))
+    entries = [e for e in plan.entries if e.source.kind != SourceKind.SELF]
+    report("Git Tracker: tracked Git sources (%d)", len(entries))
     labels = {"packages": "Package", "external_components": "External", "local": "Local"}
-    for key, (sha, names) in versions.items():
-        if key.kind == SourceKind.SELF:
-            continue
-        group = CORE.data.get("git_tracker_groups", {}).get(key, [key])
-        # The tracker already has its own line, including on a shared commit.
-        group = [item for item in group if item.kind != SourceKind.SELF]
-        kinds = " + ".join(dict.fromkeys(labels[item.kind] for item in group))
+    for entry in entries:
+        key = entry.source
+        group = [s for s in entry.origins if s.source.kind != SourceKind.SELF]
+        kinds = " + ".join(dict.fromkeys(labels[s.source.kind] for s in group))
         details = []
-        snapshots = [sources.revision(item) for item in group]
+        snapshots = [item.revision for item in group]
         tag = next((snap.tag for snap in snapshots if snap.tag), None)
         if tag:
             details.append(f"tag {tag}")
         if any(snap.dirty for snap in snapshots):
             details.append("dirty")
-        label = f"{sources._log_repository(key.url)}@{key.ref or 'HEAD'}"
+        label = f"{log_repository(key.url)}@{key.ref or 'HEAD'}"
         report(
             "Git Tracker [%s] (%s) = %s  [%s]",
-            kinds, ", ".join(names), sha, ", ".join([label, *details]),
+            kinds, ", ".join(entry.names), entry.revision.sha, ", ".join([label, *details]),
         )
     if CONF_LOGGER in CORE.config:
         # Only the first sensor reports the complete list, once per config dump.
@@ -140,19 +119,18 @@ async def _log_versions(versions, reporter_id):
 
 
 async def to_code(config):
-    await register_sensor(config, sources.resolve_source(config.get(CONF_SOURCE)))
+    try:
+        source = sources.resolve_source(config.get(CONF_SOURCE))
+        entry = get_plan().for_source(source)
+    except ValueError as exc:
+        raise EsphomeError(str(exc)) from exc
+    await register_sensor(config, entry)
 
 
-async def register_sensor(config, key):
-    # CORE.data is reset per build. Duplicate sensors share the same HEAD snapshot.
-    versions = CORE.data.setdefault("git_tracker", {})
-    if not versions:
-        CORE.add_job(_log_versions, versions, config[CONF_ID])
-    if key not in versions:
-        sha = sources.revision(key).sha
-        versions[key] = (sha, [])
-    sha, names = versions[key]
-    names.append(config[CONF_NAME] or str(config[CONF_ID]))
+async def register_sensor(config, entry):
+    if "git_tracker_reporter" not in CORE.data:
+        CORE.data["git_tracker_reporter"] = config[CONF_ID]
+        CORE.add_job(_log_versions, get_plan(), config[CONF_ID])
     var = await text_sensor.new_text_sensor(config)
     await cg.register_component(var, config)
-    cg.add(var.set_commit(sha))
+    cg.add(var.set_commit(entry.revision.sha))

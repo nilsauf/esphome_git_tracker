@@ -2,7 +2,6 @@
 
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
 
 from esphome import git
 from esphome.components import external_components, packages
@@ -17,7 +16,7 @@ from esphome.const import (
 )
 from esphome.core import CORE, EsphomeError
 
-from .model import Revision, Snapshot, Source, SourceKind, repository_id
+from .model import Revision, Snapshot, Source, SourceKind, log_repository, repository_id
 
 
 def _component_origin():
@@ -45,16 +44,6 @@ def _head(repo):
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", sha):
         raise EsphomeError("Ungültige Git-Commit-ID im Paket-Checkout.")
     return sha
-
-
-def _log_repository(url):
-    """Keep the host and repository, excluding userinfo, query and local paths."""
-    parsed = urlsplit(url)
-    path = parsed.path.rstrip("/")
-    if parsed.scheme == "file":
-        return path.rsplit("/", 1)[-1]
-    host = parsed.netloc.rpartition("@")[2]
-    return host + path.removesuffix(".git")
 
 
 def _exact_tag(repo, sha, ref):
@@ -267,6 +256,6 @@ def revision(source):
             cache[source] = _read_revision(source)
         except (git.GitException, OSError) as exc:
             raise EsphomeError(
-                f"Git-Version für {_log_repository(source.url)} nicht lesbar."
+                f"Git-Version für {log_repository(source.url)} nicht lesbar."
             ) from exc
     return cache[source]
