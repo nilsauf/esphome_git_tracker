@@ -1,4 +1,4 @@
-"""Git-Commit eines bereits geladenen ESPHome-Checkouts, ohne Fetch oder Pull."""
+"""Read the Git commit from an existing ESPHome checkout without fetching or pulling."""
 
 import logging
 

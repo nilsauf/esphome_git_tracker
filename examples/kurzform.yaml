@@ -1,4 +1,4 @@
-# Zwei Dateien aus demselben Git-Checkout teilen sich einen Sensor.
+# Two files from the same Git checkout share one sensor.
 packages:
   common: github://user/repo/common.yaml@main
   netzwerk: github://user/repo/network.yaml@main

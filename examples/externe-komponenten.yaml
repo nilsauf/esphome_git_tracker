@@ -1,4 +1,4 @@
-# Quellen, Git-Refs und Komponentennamen an dein Projekt anpassen.
+# Adjust the sources, Git refs, and component names for your project.
 external_components:
   - source: github://nilsauf/esphome_git_tracker@main
     components: [git_tracker]
@@ -12,7 +12,7 @@ external_components:
       path: meine-treiber/components
     components: [local_driver]
 
-# Funktioniert auch ohne packages. Der lokale Treiber braucht ein Git-Repository.
+# This works without packages. The local driver must be in a Git repository.
 git_tracker:
   track:
     packages: false

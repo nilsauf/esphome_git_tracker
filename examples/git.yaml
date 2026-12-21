@@ -1,4 +1,4 @@
-# Git Tracker erzeugt für dieses Paket automatisch den Sensor „user⁄repo Git-Commit“.
+# Git Tracker automatically creates the "user⁄repo Git-Commit" sensor for this package.
 packages:
   common: github://user/repo/common.yaml@main
 

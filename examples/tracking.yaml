@@ -1,4 +1,4 @@
-# Besitzer, Repository-Namen und YAML-Pfade an dein Projekt anpassen.
+# Adjust the owners, repository names, and YAML paths for your project.
 packages:
   heizung: github://user/heizung/common.yaml@main
   basis: github://user/basis/common.yaml@main
@@ -8,7 +8,8 @@ external_components:
   - source: github://nilsauf/esphome_git_tracker@main
     components: [git_tracker]
 
-# Heizung, Basis und Git Tracker erhalten je einen Sensor. Das Testpaket bleibt geladen.
+# Git Tracker creates one sensor each for `heizung`, `basis`, and itself.
+# The `test` package stays loaded without a sensor.
 git_tracker:
   track:
     packages: true

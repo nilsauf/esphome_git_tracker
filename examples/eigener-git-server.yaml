@@ -1,4 +1,4 @@
-# Ein Git-Paket in Langform. URL, Branch und Dateinamen anpassen.
+# One Git package in long form. Adjust the URL, branch, and filenames for your project.
 packages:
   common:
     url: https://git.example.org/team/repo.git

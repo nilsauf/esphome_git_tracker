@@ -2,19 +2,21 @@
 
 These instructions apply to the entire project, including documentation and examples.
 
+English is the primary language of this project. Use English for comments, docstrings, documentation, examples, and commit messages.
+
 ## Git and delivery
 
 **For every task, commit all your project changes to this existing repository.** This includes small fixes, documentation, examples, tests, and changes to this file. Continue the existing history on subsequent tasks.
 
 1. Before editing, run `git rev-parse --show-toplevel`, `git status --short --branch`, and `git log -1 --oneline`. When working from a ZIP, extract the latest project version, including `.git/`. If the history is missing, look for the complete project archive in the available workspace. Report missing Git data instead of creating a replacement history.
 2. Preserve other people's changes. Stage only your own files or hunks. Keep build artifacts, local test configurations, credentials, caches, and output ZIPs out of commits.
-3. Run checks appropriate to the task. Review the staged changes with `git diff --cached` and `git diff --cached --check`. Make focused commits with short German subject lines, such as `fix: Paketquelle bei mehreren Branches eindeutig auswählen`. Use the configured Git identity for commits.
+3. Run checks appropriate to the task. Review the staged changes with `git diff --cached` and `git diff --cached --check`. Make focused commits with short English subject lines, such as `fix: disambiguate package sources across branches`. Use the configured Git identity for commits.
 4. After committing, run `git status --short --branch` and `git log -1 --oneline`. Leave none of your project changes uncommitted. If a commit fails, preserve the changes and report the specific error. Rewrite history only when explicitly requested. A local commit grants no permission to publish or push.
 5. When delivering a ZIP, create it outside the repository and include the full `.git/` history. First check that the archive will exclude private Git configuration data and unrelated working files. Extract it into a separate directory and compare `git rev-parse HEAD` with the original. Run `git fsck --full` and check the working tree. Report the new commit IDs, the tests you ran, and any remaining limitations.
 
 ## Project layout
 
-- [README.md](README.md) explains installation, configuration, and limitations for users. Keep the German examples in [examples](examples) up to date when the interface changes.
+- [README.md](README.md) explains installation, configuration, and limitations for users. Keep the [examples](examples) up to date when the interface changes.
 - [__init__.py](components/git_tracker/__init__.py) validates the top-level YAML and expands automatic sensors. [text_sensor.py](components/git_tracker/text_sensor.py) validates manual sensors and emits C++ code.
 - [context.py](components/git_tracker/context.py) owns the single build context, the immutable plan and final ESPHome entity bindings. Keep all caches scoped to this build.
 - [catalog.py](components/git_tracker/catalog.py) isolates ESPHome source registries, selectors and cache paths. [git_repository.py](components/git_tracker/git_repository.py) owns all read-only Git operations through the provided command adapter.
