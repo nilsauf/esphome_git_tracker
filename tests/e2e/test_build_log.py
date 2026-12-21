@@ -39,9 +39,8 @@ class BuildLogTest(unittest.TestCase):
             # annotated tag, then test other refs and both local layouts below.
             plugin = root / "plugin"
             shutil.copytree(root / "components", plugin / "components")
-            shutil.copyfile(PROJECT / "sensor.yaml", plugin / "sensor.yaml")
             git("init", "-q", "-b", "main", cwd=plugin)
-            git("add", "components", "sensor.yaml", cwd=plugin)
+            git("add", "components", cwd=plugin)
             git("commit", "-qm", "Release", cwd=plugin)
             released = git("rev-parse", "HEAD", cwd=plugin)
             git("tag", "-a", "v1.2.3", "-m", "Release", cwd=plugin)
@@ -127,16 +126,6 @@ text_sensor:
                 ("components", "(Git metadata unavailable)"),
             ]:
                 with self.subTest(source=source):
-                    # A local copy cannot identify its own remote package URL.
-                    if source.startswith("{"):
-                        sensor = f"""\
-  sensor:
-    url: "{plugin.as_uri()}"
-    ref: main
-    files: [sensor.yaml]
-"""
-                    else:
-                        sensor = "text_sensor:\n  - platform: git_tracker\n"
                     config.write_text(f"""\
 esphome:
   name: log-test
@@ -145,9 +134,11 @@ packages:
   heating:
     url: "{repo.as_uri()}"
     files: [common.yaml]
-{sensor}external_components:
+external_components:
   - source: {source}
     components: [git_tracker]
+text_sensor:
+  - platform: git_tracker
 """)
                     output = subprocess.check_output(
                         ["esphome", "compile", "--only-generate", str(config)],

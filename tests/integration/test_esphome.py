@@ -178,16 +178,32 @@ text_sensor:
         self.assertIn(f"(Driver) = {first}", log)
         self.assertIn(f"(shared_driver Git-Commit [packages]) = {second}", log)
 
-    def test_sensor_yaml_reports_repository_head(self):
+    def test_manual_sensor_skips_the_component_repository(self):
+        plugin, _, source, _ = self.shared_tracker()
+        git(plugin, "tag", "v1")
         cpp, log = self.generate(f"""\
 packages:
-  commit_sensor:
-    url: "{PROJECT.as_uri()}"
-    files: [sensor.yaml]
-""")
-        expected = git(PROJECT, "rev-parse", "HEAD")
-        self.assertIn(f'->set_commit("{expected}")', cpp)
-        self.assertIn(f"({PROJECT.name} Git-Commit) = {expected}", log)
+  settings:
+    url: "{plugin.as_uri()}"
+    ref: v1
+    files: [settings.yaml]
+  base:
+    url: "{self.base.as_uri()}"
+    files: [one.yaml]
+text_sensor:
+  - platform: git_tracker
+""", source)
+        self.assertEqual(cpp.count("->set_commit("), 1)
+        self.assertIn(f'->set_commit("{self.current}")', cpp)
+        self.assertIn(f"(base Git-Commit) = {self.current}", log)
+
+    def test_copied_tracker_does_not_report_configuration_commit(self):
+        git(self.root, "init", "-qb", "main")
+        git(self.root, "add", "components")
+        git(self.root, "commit", "-qm", "Copy tracker into device configuration")
+        cpp, log = self.generate(self.packages + "git_tracker:\n")
+        self.assertIn("Git Tracker (Git metadata unavailable)", log)
+        self.assertNotIn(git(self.root, "rev-parse", "HEAD"), cpp)
 
     def test_nested_duplicate_and_distinct_refs(self):
         cpp, log = self.generate(self.packages + "git_tracker:\n")
@@ -247,7 +263,6 @@ text_sensor:
     def test_component_checkout_is_independent_of_its_yaml_package(self):
         plugin = self.root / "plugin"
         shutil.copytree(PROJECT / "components", plugin / "components")
-        shutil.copyfile(PROJECT / "sensor.yaml", plugin / "sensor.yaml")
         (plugin / "settings.yaml").write_text("substitutions: {setting: enabled}\n")
         released = self.commit(plugin)
         git(plugin, "tag", "v1")

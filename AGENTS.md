@@ -15,7 +15,7 @@ These instructions apply to the entire project, including documentation and exam
 ## Project layout
 
 - [README.md](README.md) explains installation, configuration, and limitations for users. Keep the German examples in [examples](examples) up to date when the interface changes.
-- [__init__.py](components/git_tracker/__init__.py) validates the top-level YAML and expands automatic sensors. [text_sensor.py](components/git_tracker/text_sensor.py) validates manual sensors and emits C++ code. [sensor.yaml](sensor.yaml) enables one default sensor.
+- [__init__.py](components/git_tracker/__init__.py) validates the top-level YAML and expands automatic sensors. [text_sensor.py](components/git_tracker/text_sensor.py) validates manual sensors and emits C++ code.
 - [context.py](components/git_tracker/context.py) owns the single build context, the immutable plan and final ESPHome entity bindings. Keep all caches scoped to this build.
 - [catalog.py](components/git_tracker/catalog.py) isolates ESPHome source registries, selectors and cache paths. [git_repository.py](components/git_tracker/git_repository.py) owns all read-only Git operations through the provided command adapter.
 - [model.py](components/git_tracker/model.py), [tracking.py](components/git_tracker/tracking.py) and [reporting.py](components/git_tracker/reporting.py) hold immutable values, selection rules and log formatting. Keep these modules independent of ESPHome.
@@ -31,32 +31,31 @@ These instructions apply to the entire project, including documentation and exam
 
 ## Local smoke test
 
-Run this Bash test from the project root with ESPHome and Git installed. It uses this repository as a local Git source and checks that the sensor reports the current commit. Temporary files stay outside the project tree. The test reads the latest commit, so if you change `sensor.yaml`, run the test again after committing the change.
+Run this Bash test from the project root with ESPHome and Git installed. It loads the local checkout and checks that the build log and the generated sensor both report the current commit. Temporary files stay outside the project tree.
 
 ```bash
 set -eu
 work=$(mktemp -d)
 expected=$(git rev-parse HEAD)
-cp -R components "$work/components"
 cat > "$work/test.yaml" <<YAML
 esphome:
   name: git-tracker-test
 host:
 logger:
-packages:
-  commit_sensor:
-    url: "$(python3 -c 'from pathlib import Path; print(Path.cwd().as_uri())')"
-    files: [sensor.yaml]
 external_components:
   - source:
       type: local
-      path: components
+      path: "$PWD/components"
     components: [git_tracker]
+git_tracker:
+  track:
+    self: true
 YAML
 export ESPHOME_DATA_DIR="$work/data"
 esphome config "$work/test.yaml"
 esphome compile --only-generate "$work/test.yaml" > "$work/build.log" 2>&1
-grep -F "Git Tracker [Package] (" "$work/build.log" | grep -F "$expected"
+grep -F "Git Tracker " "$work/build.log" | grep -F "$expected"
+grep -F -- "->set_commit(\"$expected\")" "$work/data/build/git-tracker-test/src/main.cpp"
 ```
 
 For C++ changes, also compile the host configuration without `--only-generate`. For source selection, test with two independent repositories at different commits. Check detection of the component's own repository, explicit selection, and the error for ambiguous sources. For name generation, cover subgroups, long UTF-8 names, and manual overrides. Use local test sources for example URLs. In the handoff, distinguish configuration validation, code generation, compilation, and tests on physical devices.

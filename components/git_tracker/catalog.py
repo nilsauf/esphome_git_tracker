@@ -94,11 +94,13 @@ class SourceCatalog:
         ref = origin.ref if origin else None
         url = origin.url if origin and origin.url else root.as_uri()
         try:
-            # Do not attribute a copied component to an unrelated configuration repo.
-            if not managed and not checkout.contains(
-                "components/git_tracker/text_sensor.py", "sensor.yaml"
-            ):
-                return None
+            if not managed:
+                # Never report the device configuration's commit for a copied tracker.
+                config = CORE.config_path
+                if config is not None and config.resolve().is_relative_to(root):
+                    return None
+                if not checkout.contains("components/git_tracker/text_sensor.py"):
+                    return None
             return Snapshot(Source(url, ref, SourceKind.SELF, root), checkout.snapshot(ref))
         except RepositoryError:
             return None

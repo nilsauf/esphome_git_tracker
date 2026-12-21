@@ -10,9 +10,16 @@ from esphome.components.packages import RemotePackageSource
 from components.git_tracker import catalog
 from components.git_tracker.model import Source, SourceKind
 from components.git_tracker.tracking import TrackOptions
+from support import PROJECT, git
 
 
 class CatalogTest(unittest.TestCase):
+    def test_local_tracker_before_device_config_is_loaded(self):
+        with patch.object(catalog.CORE, "config_path", None):
+            tracker = catalog.SourceCatalog().tracker
+        self.assertIsNotNone(tracker)
+        self.assertEqual(tracker.revision.sha, git(PROJECT, "rev-parse", "HEAD"))
+
     def test_selectors_prefer_the_expected_checkout(self):
         url = "https://github.com/user/repo.git"
         package = RemotePackageSource(url, "main")
