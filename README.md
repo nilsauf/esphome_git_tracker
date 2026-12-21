@@ -28,6 +28,20 @@ text_sensor:
 
 Compile and install the firmware. Search the build log for `Package Commit`. After the device restarts, compare the ID in the log with the sensor value in Home Assistant. The configuration above displays the full hash in both places.
 
+## Check all tracked versions in the build log
+
+During code generation, ESPHome prints one INFO summary for all `package_commit` sensors. No extra YAML is required. For example, three sensors tracking two sources produce a summary like this one.
+
+```text
+INFO Package Commit: tracked Git sources (2)
+INFO Package Commit (team⁄repo Git-Commit) = 91b4be230b0350eceb012c4795f304d983a5bdab  [git.example.org/team/repo@main]
+INFO Package Commit (Extras Git-Commit, Extras short) = 274ea83db16c5e118d8466ddb3ef468781012f46  [gitlab.com/user/repo@main]
+```
+
+Each repository URL and ref combination appears once, with all associated sensor names. Different branches or tags get separate lines. An omitted ref appears as `HEAD`. The log always shows the full commit embedded in the firmware, even when a sensor filter shortens the value in Home Assistant.
+
+The summary covers only sources selected by a sensor. It omits URL credentials, query strings, and parent directories of local repositories. To see the summary without compiling the firmware, run `esphome compile --only-generate device.yaml` with your device file.
+
 ## Load the component directly from Git
 
 If you host this repository on a Git server, you can skip the local copy. Replace `user/esphome-package-commit` with your component repository. Its root must contain `components/package_commit/`. To use the package option, include [sensor.yaml](sensor.yaml) at the root as well.

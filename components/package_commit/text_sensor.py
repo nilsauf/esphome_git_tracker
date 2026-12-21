@@ -9,8 +9,16 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import git
 from esphome.components import external_components, packages, text_sensor
-from esphome.const import CONF_NAME, CONF_REF, CONF_SOURCE, CONF_URL, ENTITY_CATEGORY_DIAGNOSTIC
-from esphome.core import EsphomeError
+from esphome.const import (
+    CONF_ID,
+    CONF_NAME,
+    CONF_REF,
+    CONF_SOURCE,
+    CONF_URL,
+    ENTITY_CATEGORY_DIAGNOSTIC,
+)
+from esphome.core import CORE, EsphomeError, coroutine_with_priority
+from esphome.coroutine import CoroPriority
 
 _LOGGER = logging.getLogger(__name__)
 PackageCommitSensor = cg.esphome_ns.namespace("package_commit").class_(
@@ -132,8 +140,7 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
-def read_commit(source):
-    url, ref = resolve_source(source)
+def read_commit(url, ref):
     # Use the same key as the package loader, including an omitted ref.
     key_fn = getattr(git, "_cache_key", None)
     key = key_fn(url, ref) if key_fn else f"{url}@{ref}"
@@ -146,9 +153,37 @@ def read_commit(source):
     return sha
 
 
+def _log_repository(url):
+    """Keep the host and repository, excluding userinfo, query and local paths."""
+    parsed = urlsplit(url)
+    path = parsed.path.rstrip("/")
+    if parsed.scheme == "file":
+        return path.rsplit("/", 1)[-1]
+    host = parsed.netloc.rpartition("@")[2]
+    return host + path.removesuffix(".git")
+
+
+@coroutine_with_priority(CoroPriority.FINAL)
+async def _log_versions(versions):
+    """Report each tracked checkout once after all sensors have registered."""
+    _LOGGER.info("Package Commit: tracked Git sources (%d)", len(versions))
+    for (url, ref), (sha, names) in versions.items():
+        _LOGGER.info(
+            "Package Commit (%s) = %s  [%s@%s]",
+            ", ".join(names), sha, _log_repository(url), ref or "HEAD",
+        )
+
+
 async def to_code(config):
-    sha = read_commit(config.get(CONF_SOURCE))
-    _LOGGER.info("Package Commit (%s) = %s", config[CONF_NAME], sha)
+    # CORE.data is reset per build. Duplicate sensors share the same HEAD snapshot.
+    versions = CORE.data.setdefault("package_commit", {})
+    key = resolve_source(config.get(CONF_SOURCE))
+    if not versions:
+        CORE.add_job(_log_versions, versions)
+    if key not in versions:
+        versions[key] = (read_commit(*key), [])
+    sha, names = versions[key]
+    names.append(config[CONF_NAME] or str(config[CONF_ID]))
     var = await text_sensor.new_text_sensor(config)
     await cg.register_component(var, config)
     cg.add(var.set_commit(sha))
